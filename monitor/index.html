@@ -34,7 +34,56 @@ body > header, body > main, body > #tlwrap { grid-column: 2; }
   min-height: 0; transition: width var(--slide), visibility 0s; }
 body.nothreads #threads { width: 0; visibility: hidden; transition: width var(--slide), visibility 0s linear 240ms; }
 .th-sheet { position: absolute; top: 0; bottom: 0; right: 0; width: var(--side); display: flex; flex-direction: column; }
-.th-head { height: 52px; flex: 0 0 auto; }
+.th-head { height: 52px; flex: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; padding: 0 12px; }
+.newbtn { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 6px; color: #E6E9E6; font-size: 14px; }
+.newbtn:hover, body.composing .newbtn { background: #2A2E32; }
+.newbtn i { font: 400 20px/1 var(--text); margin-top: -2px; }
+
+/* ---------- new run: one box, a planner that answers with a spec, then the same run.py a hidden brief gets ---------- */
+#composer { grid-column: 2; grid-row: 2 / -1; display: none; min-height: 0; overflow-y: auto; background: var(--table); }
+body.composing #composer { display: block; }
+body.composing > main, body.composing > #tlwrap, body.composing #clock { display: none; }
+.cx { max-width: 760px; margin: 0 auto; padding: 40px 24px 32px; display: flex; flex-direction: column; gap: 18px; min-height: 100%; }
+.cx h1 { font: 600 26px/1.2 var(--text); margin: 0; }
+.cx-lede { color: var(--soft); margin: -10px 0 0; max-width: 60ch; }
+.cx-msg { max-width: 100%; }
+.cx-msg.you { align-self: flex-end; background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; padding: 10px 14px; white-space: pre-wrap; max-width: 85%; }
+.cx-msg.you .refs { margin-top: 6px; color: var(--soft); font-size: 13px; }
+.cx-msg.planner > p { margin: 0 0 10px; font-size: 15px; }
+.cx-msg.error { color: var(--cut); }
+.cx-spec { background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; padding: 16px 18px; }
+.cx-spec .prod { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.cx-spec .prod b { font: 600 20px/1.2 var(--text); } .cx-spec .prod a { color: var(--soft); font-size: 13px; overflow-wrap: anywhere; }
+.cx-spec dl { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 7px 14px; margin: 0; }
+.cx-spec dt { color: var(--soft); } .cx-spec dd { margin: 0; }
+.cx-spec ul { margin: 0; padding-left: 18px; } .cx-spec li { margin: 2px 0; }
+.cx-q { margin-top: 14px; display: grid; gap: 10px; }
+.cx-q label { display: grid; gap: 4px; }
+.cx-q label b { font-weight: 600; } .cx-q label small { color: var(--soft); }
+.cx-q input { font: inherit; padding: 6px 10px; border: 1px solid #C3C8C3; border-radius: 5px; background: #fff; color: var(--ink); }
+.cx-go { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.cx-go small { color: var(--soft); }
+.btn { background: var(--ink); color: var(--paper); border-radius: 6px; padding: 8px 16px; font-weight: 600; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.quiet { background: #DDE1DC; color: var(--ink); font-weight: 500; }
+.cx-box { margin-top: auto; position: sticky; bottom: 0; background: var(--paper); border: 1px solid #C3C8C3; border-radius: 12px; padding: 12px 14px 10px;
+  box-shadow: 0 6px 24px rgba(22,25,27,.08); }
+.cx-box.drop { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.cx-box textarea { width: 100%; border: 0; resize: none; font: 15px/1.5 var(--text); color: var(--ink); background: transparent; min-height: 72px; max-height: 40vh; outline: none; }
+.cx-refs { display: flex; flex-wrap: wrap; gap: 6px; }
+.cx-refs:empty { display: none; }
+.chipx { background: #E9ECE8; border-radius: 5px; padding: 3px 4px 3px 9px; font-size: 13px; display: inline-flex; gap: 4px; align-items: center; }
+.chipx button { color: var(--soft); padding: 0 5px; } .chipx.up { color: var(--soft); }
+.cx-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; color: var(--soft); font-size: 13px; }
+.cx-row .seg3 { display: inline-flex; background: #E9ECE8; border-radius: 6px; padding: 2px; }
+.cx-row .seg3 button { padding: 3px 11px; border-radius: 4px; color: var(--ink); font: 700 15px/1.2 var(--num); }
+.cx-row .seg3 button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.cx-row input { width: 54px; font: 700 15px/1.2 var(--num); padding: 3px 6px; border: 1px solid #C3C8C3; border-radius: 5px; background: #fff; color: var(--ink); }
+.cx-row .est { flex: 1; min-width: 160px; }
+.cx-row .btn { margin-left: auto; }
+.thinking { color: var(--soft); }
+.thinking::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.2s steps(4) infinite; }
+@keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
 .th-list { overflow-y: auto; padding: 0 8px 16px; flex: 1; min-height: 0; }
 #sidebtn { position: fixed; left: 14px; top: 21px; z-index: 30; color: #E6E9E6; transition: color var(--slide); }
 body.nothreads #sidebtn { color: var(--ink); }
@@ -302,7 +351,7 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
 <button class="sidebtn" id="sidebtn" data-side="toggle" aria-controls="threads" aria-label="Hide runs" title="Runs ([)"><i></i></button>
 <aside id="threads" aria-label="Runs">
   <div class="th-sheet">
-    <div class="th-head"></div>
+    <div class="th-head"><button class="newbtn" id="newbtn" title="Start a new run (N)"><i aria-hidden="true">+</i>New run</button></div>
     <nav class="th-list" id="thlist"></nav>
   </div>
 </aside>
@@ -325,6 +374,23 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
     <div class="tabsw"><div class="tabs" id="tabs" role="tablist"></div><div class="body" id="body"></div></div>
   </section>
 </main>
+<section id="composer" aria-label="New run">
+  <div class="cx">
+    <div id="cxintro"><h1>What are we making an ad for?</h1>
+      <p class="cx-lede">Paste a brief, a product link or a rough idea, and drop in any reference ads. The planner turns it into a spec and asks only what it can't decide. Anything you leave unanswered keeps its guess.</p></div>
+    <div id="cxthread" style="display:flex;flex-direction:column;gap:18px"></div>
+    <form class="cx-box" id="cxbox">
+      <textarea id="cxtext" rows="3" placeholder="EP-133 K.O. II by Teenage Engineering, teenage.engineering/products/ep-133. For people who make beats on the train..."></textarea>
+      <div class="cx-refs" id="cxrefs"></div>
+      <div class="cx-row">
+        Agents <span class="seg3" id="cxagents"><button type="button" data-agents="3">3</button><button type="button" data-agents="6">6</button><button type="button" data-agents="12">12</button></span>
+        Minutes <input id="cxmin" type="number" min="4" max="60" step="1" value="18" aria-label="Minutes">
+        <span class="est" id="cxest"></span>
+        <button class="btn" id="cxsend">Plan</button>
+      </div>
+    </form>
+  </div>
+</section>
 <section id="tlwrap" aria-label="Timeline">
   <div class="tlbar"><button id="tltoggle" aria-expanded="true" aria-controls="timeline"><span class="chev" aria-hidden="true"></span>Run timeline</button><span class="tlsum" id="tlsum"></span></div>
   <div id="timeline"></div>
@@ -405,6 +471,7 @@ function renderRuns() {
       <span class="when">${day(r.started) === today ? "" : day(r.started) + ", "}${when}<small>${esc(state)}${r.workers ? `, ${r.workers} agents` : ""}</small></span>${right}</button>`;
   }).join("") + `</div>`).join("") || `<div class="th-group"><div>No runs yet.</div></div>`);
   const cur = ui.runs.find((r) => r.id === ui.run);
+  if (document.body.classList.contains("composing")) return put($("current"), "New run");
   put($("current"), cur ? `${esc(shortName(cur.product))}<small>started ${new Date(cur.started * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>` : "");
 }
 function setSide(open) {
@@ -434,6 +501,103 @@ function renderClock() {
   $("clock").className = "clock" + (over ? " over" : "");
   put($("clock"), `<div class="status">${esc(line)}<small>${esc(sub)}</small></div><div><span class="t">${mmss(el)}</span>${st.deadline_s ? ` <span class="of">of ${mmss(st.deadline_s)}</span>` : ""}</div>`);
 }
+
+// ---------- new run ----------
+const cx = { text: "", refs: [], history: [], spec: null, answers: {}, agents: 3, minutes: 18, busy: false };
+try { Object.assign(cx, JSON.parse(store.get("lb.newrun") || "{}"), { busy: false }); } catch (e) {}
+const saveCx = () => store.set("lb.newrun", JSON.stringify({ text: $("cxtext").value, refs: cx.refs.filter((r) => r.path), history: cx.history, spec: cx.spec, answers: cx.answers, agents: cx.agents, minutes: cx.minutes }));
+function compose(on) {
+  document.body.classList.toggle("composing", on);
+  if (on) { $("cxtext").value = cx.history.length ? "" : cx.text || ""; renderCx(); setTimeout(() => $("cxtext").focus(), 30); put($("current"), "New run"); }
+  else { last.current = null; renderRuns(); if (ui.st) { last.tree = null; last.timeline = null; render(); } }
+}
+function estimate() {  // measured: three agents judged 6 to 9 cuts in 7 to 8 minutes, the first about 3 minutes in
+  const n = Math.max(0, Math.round(cx.agents * (cx.minutes - 3) / 3.2));
+  return `About ${n} cuts judged${cx.agents === 12 ? ". Twelve agents share this Mac, so each renders slower" : ""}`;
+}
+function specHtml(sp) {
+  const row = (k, v) => (v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : "");
+  const list = (k, xs) => (xs && xs.length ? `<dt>${k}</dt><dd><ul>${xs.map((x) => `<li>${esc(typeof x === "string" ? x : `${x.ref} (${String(x.kind || "").startsWith("own") ? "the brand's own" : "to learn from"}): ${x.take || ""}`)}</li>`).join("")}</ul></dd>` : "");
+  return `<div class="cx-spec"><div class="prod"><b>${esc(sp.product)}</b>${sp.url ? `<a href="${esc(sp.url)}" target="_blank" rel="noopener">${esc(sp.url)}</a>` : `<small style="color:var(--cut)">No product page found. Research works best with one.</small>`}</div><dl>` +
+    row("What it is", sp.what_it_is) + row("Who it is for", sp.audience) + row("What the ad must do", sp.objective) +
+    list("Product truths to show", sp.truths) + row("How the brand talks", sp.tone) + list("Must include", sp.must_include) + list("Avoid", sp.avoid) +
+    list("Reference ads", sp.references) + row("A stranger should say", sp.success) + row("Length", sp.length_s ? sp.length_s + " seconds" : "") + row("Also", sp.notes) + `</dl></div>`;
+}
+function renderCx() {
+  $("cxintro").style.display = cx.history.length ? "none" : "";
+  const lastPlanner = cx.history.map((t) => t.role).lastIndexOf("planner");
+  put($("cxthread"), cx.history.map((t, i) => {
+    if (t.role === "you") return `<div class="cx-msg you">${esc(t.text)}${t.refs && t.refs.length ? `<div class="refs">${t.refs.map((r) => esc(r.name)).join(", ")}</div>` : ""}</div>`;
+    if (t.error) return `<div class="cx-msg planner error">${esc(t.error)}</div>`;
+    const sp = t.spec, live = i === lastPlanner;
+    const qs = live && sp.questions.length ? `<div class="cx-q">${sp.questions.map((q) => `<label><b>${esc(q.q)}</b><small>${esc(q.why || "")}</small><input data-q="${esc(q.q)}" value="${esc(cx.answers[q.q] ?? q.guess ?? "")}"></label>`).join("")}</div>` : "";
+    const go = live ? `<div class="cx-go"><button class="btn" type="button" id="cxstart">Start run</button><small>${cx.agents} agents for ${cx.minutes} minutes, written to briefs/${esc(slugOf(sp.product))}.md</small></div>` : "";
+    return `<div class="cx-msg planner"><p>${esc(sp.summary || "Here is the spec.")}</p>${specHtml(sp)}${qs}${go}</div>`;
+  }).join("") + (cx.busy ? `<div class="cx-msg planner"><p class="thinking">${cx.busy === "start" ? "Writing the brief and starting the run" : "Planning"}</p></div>` : ""));
+  put($("cxrefs"), cx.refs.map((r, i) => `<span class="chipx ${r.path ? "" : "up"}">${esc(r.name)}${r.path ? "" : ", uploading"}<button type="button" data-unref="${i}" aria-label="Remove ${esc(r.name)}">×</button></span>`).join(""));
+  document.querySelectorAll("#cxagents button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.agents) === cx.agents)));
+  if (document.activeElement !== $("cxmin")) $("cxmin").value = cx.minutes;
+  $("cxest").textContent = estimate();
+  $("cxsend").textContent = cx.history.length ? "Reply" : "Plan";
+  $("cxsend").disabled = !!cx.busy || cx.refs.some((r) => !r.path);
+  $("cxtext").placeholder = cx.history.length ? "Tell the planner what to change, or start the run" : "EP-133 K.O. II by Teenage Engineering, teenage.engineering/products/ep-133. For people who make beats on the train...";
+  if (cx.history.length) $("composer").scrollTop = $("composer").scrollHeight;
+}
+const slugOf = (name) => (String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "run").slice(0, 40);
+async function sendCx() {
+  const text = $("cxtext").value.trim();
+  if (cx.busy || (!text && !cx.history.length)) return;
+  if (!text && cx.history.length) return;
+  const refs = cx.refs.filter((r) => r.path);
+  const first = !cx.history.length;
+  if (first) cx.text = text;
+  cx.history.push({ role: "you", text, refs });
+  readAnswers();
+  const answered = cx.spec ? cx.spec.questions.map((q) => `${q.q} ${cx.answers[q.q] ?? q.guess}`).join("\n") : "";
+  $("cxtext").value = ""; cx.busy = "plan"; renderCx(); saveCx();
+  try {
+    const body = { text: cx.text, refs, history: first ? [] : cx.history.slice(0, -1).concat([{ role: "you", text: (answered ? answered + "\n" : "") + text }]) };
+    const sp = await post("/api/plan", body);
+    if (sp.error) throw new Error(sp.error);
+    cx.spec = sp; cx.answers = {}; cx.history.push({ role: "planner", spec: sp });
+  } catch (e) { cx.history.push({ role: "planner", error: String(e.message || e) }); }
+  cx.busy = false; renderCx(); saveCx();
+}
+function readAnswers() { document.querySelectorAll("#cxthread input[data-q]").forEach((i) => { cx.answers[i.dataset.q] = i.value; }); }
+async function startCx() {
+  if (cx.busy || !cx.spec) return;
+  readAnswers(); cx.busy = "start"; renderCx();
+  try {
+    const r = await post("/api/start", { text: cx.text, spec: cx.spec, answers: cx.answers, refs: cx.refs.filter((x) => x.path), agents: cx.agents, minutes: cx.minutes });
+    if (r.error) throw new Error(r.error);
+    Object.assign(cx, { text: "", refs: [], history: [], spec: null, answers: {}, busy: false }); saveCx();
+    compose(false);
+    setTimeout(async () => { await pollRuns(); pick(r.run); renderRuns(); }, 2500);  // run.py archives the old run and writes its first event
+  } catch (e) { cx.busy = false; cx.history.push({ role: "planner", error: String(e.message || e) }); renderCx(); }
+}
+async function uploadRef(f) {
+  const r = { name: f.name, path: null }; cx.refs.push(r); renderCx();
+  try {
+    const res = await fetch("/api/upload?name=" + encodeURIComponent(f.name), { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: f });
+    const j = await res.json(); if (j.error) throw new Error(j.error);
+    r.path = j.path;
+  } catch (e) { cx.refs.splice(cx.refs.indexOf(r), 1); cx.history.push({ role: "planner", error: `${f.name}: ${e.message || e}` }); }
+  renderCx(); saveCx();
+}
+$("newbtn").addEventListener("click", () => compose(true));
+$("cxbox").addEventListener("submit", (e) => { e.preventDefault(); sendCx(); });
+$("cxtext").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendCx(); } });
+$("cxtext").addEventListener("input", () => { const t = $("cxtext"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, innerHeight * 0.4) + "px"; if (!cx.history.length) { cx.text = t.value; saveCx(); } });
+$("cxmin").addEventListener("change", () => { cx.minutes = Math.max(4, Math.min(60, Math.round(Number($("cxmin").value) || 18))); renderCx(); saveCx(); });
+$("composer").addEventListener("click", (e) => {
+  const a = e.target.closest("[data-agents]"); if (a) { cx.agents = Number(a.dataset.agents); renderCx(); saveCx(); return; }
+  const u = e.target.closest("[data-unref]"); if (u) { cx.refs.splice(Number(u.dataset.unref), 1); renderCx(); saveCx(); return; }
+  if (e.target.closest("#cxstart")) startCx();
+});
+$("composer").addEventListener("input", (e) => { if (e.target.matches("input[data-q]")) { cx.answers[e.target.dataset.q] = e.target.value; saveCx(); } });
+for (const ev of ["dragenter", "dragover"]) $("composer").addEventListener(ev, (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); $("cxbox").classList.add("drop"); } });
+$("composer").addEventListener("dragleave", (e) => { if (!$("composer").contains(e.relatedTarget)) $("cxbox").classList.remove("drop"); });
+$("composer").addEventListener("drop", (e) => { e.preventDefault(); $("cxbox").classList.remove("drop"); [...e.dataTransfer.files].forEach(uploadRef); });
 
 // ---------- tree ----------
 const NW = 250, GAP_X = 18, GAP_Y = 34, H = { root: 56, worker: 70, idea: 178, ghost: 70 };
@@ -911,7 +1075,7 @@ function selectNode(id) {
 document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-delnote],[data-run],[data-side],[data-tab],[data-cut],[data-node],[data-seek],[data-zoom],#pp,#snd,#cmp,#vt");
   if (!t) return;
-  if (t.dataset.run) { pick(t.dataset.run); renderRuns(); if (window.matchMedia("(max-width: 1100px)").matches) setSide(false); return; }
+  if (t.dataset.run) { if (document.body.classList.contains("composing")) compose(false); pick(t.dataset.run); renderRuns(); if (window.matchMedia("(max-width: 1100px)").matches) setSide(false); return; }
   if (t.dataset.side) return setSide(document.body.classList.contains("nothreads"));
   if (!ui.st) return;  // a run is still loading
   if (t.dataset.delnote) return delNote(t.dataset.delnote);
@@ -946,6 +1110,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "t" || e.key === "T") setFolded(!$("tlwrap").classList.contains("folded"));
   if (e.key === "f" || e.key === "F") fitView();
   if (e.key === "[") setSide(document.body.classList.contains("nothreads"));
+  if (e.key === "n" || e.key === "N") { e.preventDefault(); compose(true); }
 });
 setSide(store.get("lb.threads") !== "0");
 requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove("booting")));

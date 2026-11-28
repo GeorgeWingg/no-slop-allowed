@@ -3,8 +3,9 @@
 
   python3 monitor/server.py [--port 8799]
 
-It never changes what the pipeline wrote. The one thing it writes is your own notes on a cut, to
-outputs/<run>/human_notes.jsonl. Everything else comes from files the pipeline already writes:
+It never changes what the pipeline wrote. It writes three things of yours: notes on a cut
+(outputs/<run>/human_notes.jsonl), a new brief and its reference videos (briefs/<slug>.md, references/<slug>/),
+and it starts run.py on that brief exactly as you would from a terminal. Everything else comes from files the pipeline already writes:
   outputs/<run>/events.jsonl                      our stages: research, task, the loop, collect
   agentic-scientist/results/<run>/<agent>/        Sakana's records: workers, ideas, attempts, memory
   .../ideas/<idea>/program_N/metrics.json         every cut's gates and judge verdict
@@ -143,6 +144,71 @@ def run_root_from(events: list[dict], start: dict) -> Path | None:
 
 
 # ---------- one run ----------
+
+sys.path.insert(0, str(REPO))
+COMPUTE = {3: "low", 6: "medium", 12: "high"}  # agents -> run.py --compute
+INBOX = REPO / "references" / "inbox"
+_launch_lock = threading.Lock()
+
+
+def plan_turn(body: dict) -> dict:
+    from lightbulb import spec
+    text = str(body.get("text") or "").strip()[:20000]
+    if not text:
+        return {"error": "Write what the ad is for first."}
+    return spec.plan(text, refs=inbox_refs(body.get("refs")), history=body.get("history") or [])
+
+
+def inbox_refs(refs) -> list[dict]:
+    out = []
+    for r in refs or []:
+        p = (REPO / str((r or {}).get("path") or "")).resolve()
+        if INBOX in p.parents and p.is_file():
+            out.append({"name": p.name.split("-", 1)[-1], "path": p.relative_to(REPO).as_posix()})
+    return out
+
+
+def save_upload(name: str, data: bytes) -> dict:
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(name).name)[-80:] or "video.mp4"
+    if Path(safe).suffix.lower() not in (".mp4", ".mov", ".webm", ".mkv", ".m4v"):
+        raise ValueError("Only video files (.mp4 .mov .webm .mkv) can be dropped in.")
+    INBOX.mkdir(parents=True, exist_ok=True)
+    p = INBOX / f"{time.strftime('%H%M%S')}-{safe}"
+    p.write_bytes(data)
+    return {"name": safe, "path": p.relative_to(REPO).as_posix(), "bytes": len(data)}
+
+
+def start_run(body: dict) -> dict:
+    """Write the brief and start run.py on it, the same command a hidden brief gets."""
+    from lightbulb import spec as sp
+    text = str(body.get("text") or "").strip()
+    plan = body.get("spec") or {}
+    if not text or not plan.get("product"):
+        return {"error": "Plan the run first."}
+    agents = int(body.get("agents") or 3)
+    minutes = max(4.0, min(60.0, float(body.get("minutes") or 18)))
+    settled = sp.settle(sp.tidy(plan), body.get("answers") or {})
+    with _launch_lock:
+        base = sp.slug(settled["product"])
+        if any(r["id"] == base and r["running"] for r in list_runs()):
+            return {"error": f"A run of {settled['product']} is still going. Wait for it to finish, or stop it, before starting another."}
+        refs = []
+        for r in inbox_refs(body.get("refs")):  # move dropped videos next to the brief they belong to
+            dest = REPO / "references" / base / r["name"]
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            (REPO / r["path"]).replace(dest)
+            refs.append({"name": r["name"], "path": dest.relative_to(REPO).as_posix()})
+        brief = REPO / "briefs" / f"{base}.md"
+        brief.write_text(sp.brief_md(settled, text, refs))
+        out = OUT / base
+        log = OUT / f".launch-{base}-{time.strftime('%H%M%S')}.log"  # beside the run, so archiving the run never moves it
+        cmd = [sys.executable, "run.py", f"briefs/{base}.md", "--compute", COMPUTE.get(agents, "low"), "--minutes", f"{minutes:g}"]
+        import subprocess
+        with log.open("w") as f:
+            subprocess.Popen(cmd, cwd=REPO, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+    return {"run": base, "brief": f"briefs/{base}.md", "log": log.relative_to(REPO).as_posix(), "command": " ".join(cmd[1:]),
+            "previous": out.exists()}
+
 
 RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@:-]*$")
 _notes_lock = threading.Lock()
@@ -752,16 +818,32 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         """Your own notes on a cut. Only this page, on this machine, may write them."""
         origin = urlparse(self.headers.get("Origin") or "").hostname
+        kind = self.headers.get("Content-Type") or ""
+        path = urlparse(self.path).path
+        # Writes come only from this page: a JSON or raw-bytes POST from another site needs a CORS preflight we never answer.
         if not self.local() or origin not in (None, "127.0.0.1", "localhost", "::1") \
-                or "application/json" not in (self.headers.get("Content-Type") or ""):
-            return self.send_json({"error": "notes can only be written from the monitor page"}, 403)
+                or not ("application/json" in kind or (path == "/api/upload" and "application/octet-stream" in kind)):
+            return self.send_json({"error": "only the monitor page can do this"}, 403)
         try:
+            if path == "/api/upload":
+                n = int(self.headers.get("Content-Length") or 0)
+                if not 0 < n <= 400_000_000:
+                    return self.send_json({"error": "That file is empty or over 400 MB."}, 400)
+                name = unquote(parse_qs(urlparse(self.path).query).get("name", ["video.mp4"])[0])
+                return self.send_json(save_upload(name, self.rfile.read(n)))
             n = int(self.headers.get("Content-Length") or 0)
-            if not 0 < n <= 20000:
+            if not 0 < n <= 200000:
                 return self.send_json({"error": "too long"}, 400)
             body = json.loads(self.rfile.read(n))
             run = str(body.get("run") or "")
-            path = urlparse(self.path).path
+            if path == "/api/plan":
+                try:
+                    return self.send_json(plan_turn(body))
+                except Exception as exc:  # noqa: BLE001
+                    return self.send_json({"error": f"The planner did not answer ({type(exc).__name__}). Try again."}, 502)
+            if path == "/api/start":
+                res = start_run(body)
+                return self.send_json(res, 400 if res.get("error") else 200)
             if path == "/api/note":
                 note = add_note(run, body.get("cut"), body.get("t"), body.get("text"))
                 return self.send_json(note, 200) if note else self.send_json({"error": "nothing to save"}, 400)
