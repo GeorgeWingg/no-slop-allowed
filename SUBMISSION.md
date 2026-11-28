@@ -4,7 +4,7 @@
 
 - **Team name**: Lightbulb Labs
 - **Members**:
-- **Hidden brief(s) run**:
+- **Hidden brief(s) run**: hidden-01 Louis Vuitton, hidden-02 No Slop Allowed, hidden-03 Drake
 
 ## How it works
 
@@ -53,12 +53,23 @@ skipped if it is not).
 
 | Brief | Final video | Trace |
 |---|---|---|
-| Hidden brief 1 | | |
-| Hidden brief 2 | | |
+| hidden-01 Louis Vuitton (3 takes) | uploaded to the portal; local `outputs/hidden-01-louis-vuitton/takes/` | [`outputs/hidden-01-louis-vuitton/traces.json`](outputs/hidden-01-louis-vuitton/traces.json) |
+| hidden-02 No Slop Allowed (2 takes) | uploaded to the portal; local `outputs/hidden-02-no-slop-allowed/takes/` | [`outputs/hidden-02-no-slop-allowed/traces.json`](outputs/hidden-02-no-slop-allowed/traces.json) |
+| hidden-03 Drake (1 take) | uploaded to the portal; local `outputs/hidden-03-drake/final.mp4` | [`outputs/hidden-03-drake/traces.json`](outputs/hidden-03-drake/traces.json) |
+
+Commands run (unedited outputs; takes are the system's best cuts from different ideas, `python3 -m lightbulb.takes`):
+
+```bash
+python3 run.py briefs/hidden-01-louis-vuitton.md --agents "claude:sonnet=2,claude:opus=1" --minutes 12
+python3 run.py briefs/hidden-02-no-slop-allowed.md --agents "claude:sonnet=2,claude:opus=1" --minutes 14
+python3 run.py briefs/hidden-03-drake.md --agents "claude:sonnet=2,claude:opus=1" --minutes 15
+```
+
+Videos are uploaded to the hackathon portal, not Git, as the portal asks. The 2-minute deck is `presentation/deck.html`.
 
 ## Notes for judges
 
-- Music comes only from a bank of real CC0 / CC BY tracks; attribution lines are in each run's `CREDITS.txt` and
+- Music comes from the team's bank of real tracks (CC0 / CC BY, plus the artist's own songs for the Drake brief, used for this non-commercial demo); attribution lines are in each run's `CREDITS.txt` and
   `traces.json`.
 - The product is never redrawn: it is always the brand's own photograph. Generated video is used only for the hand,
   in short bursts, cut to the real photo on the moment of contact.
