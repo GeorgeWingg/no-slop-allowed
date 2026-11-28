@@ -106,7 +106,7 @@ body.composing > main, body.composing > #tlwrap, body.composing #clock { display
 .cx-row .seg3 button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .cx-row input { width: 54px; font: 700 15px/1.2 var(--num); padding: 3px 6px; border: 1px solid #C3C8C3; border-radius: 5px; background: #fff; color: var(--ink); }
 .cx-row .est { flex: 1; min-width: 160px; }
-.cx-row .btn { margin-left: auto; }
+.cx-row .btn { margin-left: auto; } .cx-row .btn.quiet + .btn { margin-left: 0; }
 .thinking { color: var(--soft); }
 .thinking::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.2s steps(4) infinite; }
 @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
@@ -415,6 +415,7 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
         <span class="teamw"><button type="button" id="teambtn" aria-haspopup="true" aria-expanded="false" aria-controls="teampop"></button><div id="teampop" role="dialog" aria-label="Team" hidden></div></span>
         Minutes <input id="cxmin" type="number" min="4" max="60" step="1" value="20" aria-label="Minutes">
         <span class="est" id="cxest"></span>
+        <button class="btn quiet" type="button" id="cxreset" hidden>Start over</button>
         <button class="btn" id="cxsend">Plan</button>
       </div>
     </form>
@@ -550,14 +551,18 @@ function renderClock() {
 // ---------- new run ----------
 // The harnesses run.py --agents accepts. One Sakana loop per kind, side by side; the best cut across all of them wins.
 const KINDS = [{ id: "claude:sonnet", name: "Sonnet", via: "Claude Code" }, { id: "claude:opus", name: "Opus", via: "Claude Code" },
-  { id: "antigravity", name: "Gemini", via: "Antigravity", note: "Runs in Google's Antigravity CLI, its own harness. New today: its ideas work, its cuts are not proven yet." }];
+  { id: "antigravity", name: "Gemini", via: "Antigravity" }];
 const cx = { text: "", refs: [], history: [], spec: null, answers: {}, team: { "claude:sonnet": 2, "claude:opus": 1, "antigravity": 1 }, minutes: 20, busy: false };
 const teamSize = () => Object.values(cx.team).reduce((a, b) => a + b, 0);
 const teamWords = () => KINDS.filter((k) => cx.team[k.id]).map((k) => `${cx.team[k.id]} ${k.name}`).join(", ");
-try { const saved = JSON.parse(store.get("lb.newrun") || "{}"); delete saved.agents; Object.assign(cx, saved, { busy: false }); if (!cx.team || typeof cx.team !== "object") cx.team = { "claude:sonnet": 3 };
+try { const saved = JSON.parse(store.get("lb.newrun.v2") || "{}"); delete saved.agents; Object.assign(cx, saved, { busy: false }); if (!cx.team || typeof cx.team !== "object") cx.team = { "claude:sonnet": 3 };
   for (const k of Object.keys(cx.team)) if (!KINDS.some((x) => x.id === k)) delete cx.team[k];  /* drop a kind that is no longer offered */
 } catch (e) {}
-const saveCx = () => store.set("lb.newrun", JSON.stringify({ text: $("cxtext").value, refs: cx.refs.filter((r) => r.path), history: cx.history, spec: cx.spec, answers: cx.answers, team: cx.team, minutes: cx.minutes }));
+const saveCx = () => store.set("lb.newrun.v2", JSON.stringify({ text: $("cxtext").value, refs: cx.refs.filter((r) => r.path), history: cx.history, spec: cx.spec, answers: cx.answers, team: cx.team, minutes: cx.minutes }));
+function freshCx() {
+  Object.assign(cx, { text: "", refs: [], history: [], spec: null, answers: {}, busy: false, seen: 0 });
+  $("cxtext").value = ""; saveCx();
+}
 function compose(on) {
   document.body.classList.toggle("composing", on);
   if (on) { $("cxtext").value = cx.history.length ? "" : cx.text || ""; renderCx(); setTimeout(() => $("cxtext").focus(), 30); put($("current"), "New run"); }
@@ -567,7 +572,7 @@ function estimate() {  // measured: three agents judged 6 to 9 cuts in 7 to 8 mi
   // research takes about 4 minutes and Gemini's sound pass keeps the last 7, so the agents get what is between
   const a = teamSize(), loop = cx.minutes - 4 - 7 - 1, n = Math.max(0, Math.round(a * (loop - 1) / 3.2));
   if (!a) return "Pick at least one agent";
-  if (loop < 6) return `Too short: research and Gemini's sound pass take about 11 of these minutes, leaving the agents ${Math.max(0, loop)}. Give it 20 or more`;
+  if (loop < 6) return `Too short: agents get only ${Math.max(0, loop)} min. Use 20 or more`;
   return `Agents get about ${loop} minutes, about ${n} cuts judged${a > 6 ? `. ${a} agents share this Mac, so each renders slower` : ""}`;
 }
 function specHtml(sp) {
@@ -581,8 +586,7 @@ function specHtml(sp) {
 function renderTeamPop() {
   const groups = [...new Set(KINDS.map((k) => k.via))];
   put($("teampop"), groups.map((g) => `<div class="tp-h">${esc(g)}</div>` + KINDS.filter((k) => k.via === g).map((k) => { const n = cx.team[k.id] || 0;
-    return `<div class="tp-row"><span class="nm">${k.name}${k.note ? `<small>${esc(k.note)}</small>` : ""}</span><span class="step"><button type="button" data-tm="${k.id}" data-d="-1" aria-label="One fewer ${k.name}" ${n ? "" : "disabled"}>−</button><b>${n}</b><button type="button" data-tm="${k.id}" data-d="1" aria-label="One more ${k.name}" ${teamSize() >= 16 ? "disabled" : ""}>+</button></span></div>`; }).join("")).join("") +
-    `<div class="tp-foot">Each kind runs as its own loop, side by side. The best cut across all of them wins.</div>`);
+    return `<div class="tp-row"><span class="nm">${k.name}${k.note ? `<small>${esc(k.note)}</small>` : ""}</span><span class="step"><button type="button" data-tm="${k.id}" data-d="-1" aria-label="One fewer ${k.name}" ${n ? "" : "disabled"}>−</button><b>${n}</b><button type="button" data-tm="${k.id}" data-d="1" aria-label="One more ${k.name}" ${teamSize() >= 16 ? "disabled" : ""}>+</button></span></div>`; }).join("")).join(""));
 }
 function teamPop(open) {
   $("teampop").hidden = !open; $("teambtn").setAttribute("aria-expanded", String(open));
@@ -620,6 +624,7 @@ function renderCx() {
   if (document.activeElement !== $("cxmin")) $("cxmin").value = cx.minutes;
   $("cxest").textContent = estimate();
   $("cxsend").textContent = cx.history.length ? "Reply" : "Send";
+  $("cxreset").hidden = !cx.history.length;
   $("cxsend").disabled = !!cx.busy || cx.refs.some((r) => !r.path);
   $("cxtext").placeholder = cx.history.length ? "Reply to the planner" : "Paste a brief, a product link or a rough idea";
   if (cx.history.length !== cx.seen || cx.busy !== cx.seenBusy) { cx.seen = cx.history.length; cx.seenBusy = cx.busy; $("composer").scrollTop = $("composer").scrollHeight; }  // only when something new arrives
@@ -679,7 +684,8 @@ async function uploadRef(f) {
   } catch (e) { cx.refs.splice(cx.refs.indexOf(r), 1); cx.history.push({ role: "planner", error: `${f.name}: ${e.message || e}` }); }
   renderCx(); saveCx();
 }
-$("newbtn").addEventListener("click", () => compose(true));
+$("newbtn").addEventListener("click", () => { if (!cx.busy) freshCx(); compose(true); });
+$("cxreset").addEventListener("click", () => { if (cx.busy) return; freshCx(); renderCx(); $("cxtext").focus(); });
 $("cxbox").addEventListener("submit", (e) => { e.preventDefault(); sendCx(); });
 $("cxtext").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendCx(); } });
 $("cxtext").addEventListener("input", () => { const t = $("cxtext"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, innerHeight * 0.4) + "px"; if (!cx.history.length) { cx.text = t.value; saveCx(); } });
@@ -1218,7 +1224,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "t" || e.key === "T") setFolded(!$("tlwrap").classList.contains("folded"));
   if (e.key === "f" || e.key === "F") fitView();
   if (e.key === "[") setSide(document.body.classList.contains("nothreads"));
-  if (e.key === "n" || e.key === "N") { e.preventDefault(); compose(true); }
+  if (e.key === "n" || e.key === "N") { e.preventDefault(); if (!cx.busy) freshCx(); compose(true); }
 });
 setSide(store.get("lb.threads") !== "0");
 requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove("booting")));
