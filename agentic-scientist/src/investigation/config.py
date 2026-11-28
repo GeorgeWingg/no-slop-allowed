@@ -29,7 +29,7 @@ from .files import missing_task_scaffold_files
 
 logger = logging.getLogger(__name__)
 
-VALID_AGENTS = ("claude", "codex", "cursor", "opencode", "gemini", "pi")
+VALID_AGENTS = ("claude", "codex", "cursor", "opencode", "gemini", "pi", "antigravity")  # Lightbulb: antigravity = Gemini via the Antigravity CLI
 VALID_REASONING_EFFORTS = ("low", "medium", "high", "xhigh")
 VALID_PAPER_PROFILES = ("default", "standalone")
 VALID_FINAL_AI_REVIEWS = ("disabled", "openai")

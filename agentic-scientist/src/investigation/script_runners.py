@@ -1169,7 +1169,7 @@ def build_agent_command(
         raise ValueError("agent_profile is only supported for codex")
     if profile and not model:
         raise ValueError("agent_model is required when agent_profile is provided")
-    if agent not in {"claude", "codex", "cursor", "opencode", "gemini", "pi"}:
+    if agent not in {"claude", "codex", "cursor", "opencode", "gemini", "pi", "antigravity"}:
         raise ValueError(f"unsupported agent: {agent}")
     if agent == "gemini" and reasoning_effort:
         raise ValueError("reasoning_effort is not supported for gemini")

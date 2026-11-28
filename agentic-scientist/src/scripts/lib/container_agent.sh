@@ -801,6 +801,7 @@ agent_config_rel_dir() {
     cursor) echo ".cursor" ;;
     opencode) echo ".config/opencode" ;;
     gemini) echo ".gemini" ;;
+    antigravity) echo ".gemini/antigravity-cli" ;;
     pi) echo ".pi/agent" ;;
     *)
       echo "Unsupported agent: $agent" >&2
@@ -845,6 +846,8 @@ EOF
 .gemini/trustedFolders.json
 .gemini/installation_id
 EOF
+      ;;
+    antigravity)
       ;;
     pi)
       cat <<'EOF'
@@ -966,7 +969,7 @@ build_agent_inner_command() {
   fi
   validate_agent_reasoning_effort "$agent" "$reasoning_effort" || return 2
   case "$agent" in
-    claude|codex|cursor|opencode|gemini|pi) ;;
+    claude|codex|cursor|opencode|gemini|pi|antigravity) ;;
     *)
       echo "Unsupported agent: $agent" >&2
       return 1

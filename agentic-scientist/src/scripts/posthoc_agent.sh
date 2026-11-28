@@ -226,6 +226,7 @@ if [ "$STAGE_SKILLS" -eq 1 ]; then
     cursor) AGENT_CONFIG_DIR=".cursor" ;;
     opencode) AGENT_CONFIG_DIR=".opencode" ;;
     gemini) AGENT_CONFIG_DIR=".gemini" ;;
+    antigravity) AGENT_CONFIG_DIR=".gemini" ;;
     pi) AGENT_CONFIG_DIR=".pi/agent" ;;
     *)
       echo "Unsupported agent: $AGENT" >&2

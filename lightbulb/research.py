@@ -30,6 +30,7 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -108,8 +109,24 @@ def dump_dom(url: str, timeout: float = 40) -> str:
 
 def _get(url: str, timeout: float = 10, cap: int = 12_000_000) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read(cap)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read(cap)
+    except urllib.error.URLError as exc:
+        if "nodename" not in str(exc) and "not known" not in str(exc):
+            raise
+    # The system resolver sometimes holds a stale "no such host" (seen on venue Wi-Fi). Ask DNS directly and pin the address.
+    host = urllib.parse.urlsplit(url).hostname or ""
+    ips = subprocess.run(["dig", "+short", "A", host], capture_output=True, text=True, timeout=6).stdout.split()
+    ip = next((x for x in ips if re.fullmatch(r"[\d.]+", x)), None)
+    if not ip:
+        raise urllib.error.URLError(f"cannot resolve {host}")
+    port = 443 if url.startswith("https") else 80
+    r = subprocess.run(["curl", "-sfL", "--max-time", str(int(timeout)), "--max-filesize", str(cap), "-A", UA,
+                        "--resolve", f"{host}:{port}:{ip}", url], capture_output=True, timeout=timeout + 5)
+    if r.returncode != 0:
+        raise urllib.error.URLError(f"curl {r.returncode} for {host}")
+    return r.stdout
 
 
 def page_text(dom: str, limit: int = 9000) -> str:

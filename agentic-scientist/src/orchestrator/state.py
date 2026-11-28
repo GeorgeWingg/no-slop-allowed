@@ -8,6 +8,7 @@ import hashlib
 import json
 import logging
 import os
+import time
 import re
 import secrets
 import shutil
@@ -1446,6 +1447,17 @@ def sync_memory_before_cycle(
     """
     local_memory_dir.mkdir(parents=True, exist_ok=True)
 
+    # Lightbulb: workers start together and can race on creating the shared memory dir; retry instead of dying.
+    for _attempt in range(5):
+        shared_directory_fd = _create_memory_directory_no_follow(shared_memory_dir)
+        try:
+            lock_fd = _open_regular_file_at(shared_directory_fd, MEMORY_LOCK_FILE, os.O_RDWR | os.O_CREAT)
+            os.close(lock_fd)
+            os.close(shared_directory_fd)
+            break
+        except FileNotFoundError:
+            os.close(shared_directory_fd)
+            time.sleep(0.3 * (_attempt + 1))
     shared_directory_fd = _create_memory_directory_no_follow(shared_memory_dir)
     try:
         lock_fd = _open_regular_file_at(

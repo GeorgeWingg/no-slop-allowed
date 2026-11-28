@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -26,6 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
+from lightbulb import audio_pass
 from lightbulb.clock import Deadline
 from lightbulb.events import EventLog, read_events
 from lightbulb import motion
@@ -42,9 +44,27 @@ for _line in (REPO / ".env").read_text().splitlines() if (REPO / ".env").exists(
 
 # workers x rounds inside the deadline. One round of a coding agent is 3 to 6 minutes.
 COMPUTE = {"low": (3, 2), "medium": (6, 2), "high": (12, 2)}
+AUDIO_PASS_S = 270   # kept back from the loop for Gemini's audio pass
 
 
-def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: str, seed: int) -> Path:
+def parse_agents(spec: str, agent: str, model: str, workers: int) -> list[dict]:
+    """'claude:sonnet=2,claude:opus=1,antigravity=1' -> one Sakana loop per entry, run side by side.
+    Empty spec: every worker is agent:model. Workers without a count share what is left of the compute level."""
+    if not spec:
+        return [{"agent": agent, "model": model, "workers": workers}]
+    groups = []
+    for part in [x.strip() for x in spec.split(",") if x.strip()]:
+        name, _, n = part.partition("=")
+        harness, _, mdl = name.partition(":")
+        groups.append({"agent": harness.strip(), "model": mdl.strip() or None, "workers": int(n) if n.strip() else 0})
+    free = [g for g in groups if not g["workers"]]
+    left = max(len(free), workers - sum(g["workers"] for g in groups))
+    for i, g in enumerate(free):
+        g["workers"] = left // len(free) + (1 if i < left % len(free) else 0)
+    return groups
+
+
+def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: str, seed: int, agents: str = "") -> Path:
     t0 = time.monotonic()
     slug = Path(brief_path).stem
     out_dir = REPO / "outputs" / slug
@@ -52,10 +72,12 @@ def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: 
         shutil.move(str(out_dir), str(out_dir.with_name(f"{slug}@{time.strftime('%H%M%S')}")))
     log = EventLog(out_dir)
     workers, rounds = COMPUTE[compute]
+    groups = parse_agents(agents, agent, model, workers)
+    workers = sum(g["workers"] for g in groups)
     deadline_s = minutes * 60
     brief = parse_brief(Path(brief_path))
     log.emit("run_start", brief=brief_path, product=brief["name"], compute=compute, workers=workers, rounds=rounds,
-             deadline_s=deadline_s, seed=seed, agent=agent, model=model)
+             deadline_s=deadline_s, seed=seed, agent=agent, model=model, agents=groups)
 
     # 0. Spec: the monitor's planner, answered by itself (no one is asked). Unchanged if the brief has a spec.
     try:
@@ -75,63 +97,96 @@ def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: 
 
     # 2. Task directory for the Sakana loop
     log.set_stage("task")
-    loop_s = max(120, deadline_s - (time.monotonic() - t0) - 45)      # the last 45 s are for collecting
+    audio_s = AUDIO_PASS_S if audio_pass.AGY.exists() and not os.environ.get("LIGHTBULB_NO_AUDIO_PASS") else 0
+    loop_s = max(120, deadline_s - (time.monotonic() - t0) - 45 - audio_s)   # then collecting, then Gemini's audio pass
     attempt_s = int(min(loop_s, max(240, loop_s / rounds + 30)))      # one agent attempt: idea already written, make and judge the cut
     task["attempt_minutes"] = round((attempt_s - 30) / 60, 1)
-    task_dir, seeds = build_task_dir(task, slug, workers, seed, FORK, REPO)
+    seeds = []
+    for i, g in enumerate(groups):   # each loop gets its own task dir, so its workers are dealt different directions
+        g["task_dir"], g_seeds = build_task_dir(task, slug if i == 0 else f"{slug}~{i}", g["workers"], seed + 7919 * i, FORK, REPO)
+        seeds += [{**x, "agent": g["agent"], "model": g["model"]} for x in g_seeds]
+    task_dir = groups[0]["task_dir"]
     log.emit("stage_start", inputs={"task_dir": str(task_dir.relative_to(REPO))})
     log.emit("stage_end", outputs={"seeds": seeds})
 
     # 3. The loop
     log.set_stage("investigate")
-    results = FORK / "results" / f"{slug}-{time.strftime('%H%M%S')}"
-    cmd = [str(REPO / "agsci"), "investigate", f"agent.name={agent}", f"agent.model={model}",
-           f"paths.task_dir={task_dir.relative_to(FORK)}", f"paths.results_dir={results.relative_to(FORK)}",
-           f"execution.workers={workers}", f"execution.max_idea_cycles={workers * rounds}",
-           "execution.max_program_evals_per_attempt=3", "execution.idea_timeout_seconds=180",
-           f"execution.run_timeout_seconds={attempt_s}", "execution.run_timeout_grace_seconds=10",
-           "logging.heartbeat_seconds=30"]
-    log.emit("stage_start", budget_s=int(loop_s), inputs={"command": " ".join(cmd), "results_dir": str(results.relative_to(REPO)),
+    stamp = time.strftime('%H%M%S')
+    for i, g in enumerate(groups):
+        results = FORK / "results" / (f"{slug}-{stamp}" if i == 0 else f"{slug}~{i}-{stamp}")
+        g["run_root"] = results / g["agent"]
+        g["cmd"] = ([str(REPO / "agsci"), "investigate", f"agent.name={g['agent']}"] + ([f"agent.model={g['model']}"] if g["model"] else [])
+                    + [f"paths.task_dir={g['task_dir'].relative_to(FORK)}", f"paths.results_dir={results.relative_to(FORK)}",
+                       f"execution.workers={g['workers']}", f"execution.max_idea_cycles={g['workers'] * rounds}",
+                       "execution.max_program_evals_per_attempt=3", "execution.idea_timeout_seconds=180",
+                       f"execution.run_timeout_seconds={attempt_s}", "execution.run_timeout_grace_seconds=10",
+                       "logging.heartbeat_seconds=30"])
+    run_roots = [g["run_root"] for g in groups]
+    log.emit("stage_start", budget_s=int(loop_s), inputs={"loops": [{"agent": g["agent"], "model": g["model"], "workers": g["workers"],
+                                                                      "command": " ".join(g["cmd"])} for g in groups],
                                                           "attempt_s": attempt_s})
     t1 = time.monotonic()
-    run_root = results / agent
     stop = threading.Event()
 
     def keep_best():            # the cut we would hand in if the run stopped now is always on disk
         best = None
         while not stop.wait(15):
-            top = next(iter(scored_cuts(run_root)), None)
+            top = next(iter(scored_cuts(run_roots)), None)
             if top and top["score"] and (best is None or top["score"] > best) and top["video"] and Path(top["video"]).exists():
                 best = top["score"]
                 shutil.copyfile(top["video"], out_dir / "final.tmp.mp4")
                 os.replace(out_dir / "final.tmp.mp4", out_dir / "final.mp4")
-                log.emit("best_so_far", id=top["idea_id"], worker=top["worker"], score=best)
-                print(f"[{slug}] best so far {best} ({top['idea_id']}) at {time.monotonic() - t0:.0f}s", flush=True)
+                log.emit("best_so_far", id=top["idea_id"], worker=top["worker"], agent=top.get("agent"), score=best)
+                print(f"[{slug}] best so far {best} ({top['idea_id']}, {top.get('agent')}) at {time.monotonic() - t0:.0f}s", flush=True)
 
-    with (out_dir / "agsci.log").open("w") as logf:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
-                                stdin=subprocess.DEVNULL)
-        timer = threading.Timer(loop_s, hard_stop, args=(proc, log))   # the deadline is not a suggestion
-        timer.start()
-        threading.Thread(target=keep_best, daemon=True).start()
+    def pump(g, proc, logf):
+        tag = f"{g['agent']}:{g['model'] or 'default'}"
         for line in proc.stdout:
-            logf.write(line)
+            logf.write(f"[{tag}] {line}")
             logf.flush()
             if any(k in line for k in ("Idea:", "Score:", "Outcome:", "complete", "FAILED", "ERROR")):
-                print(f"[{slug}] {line.rstrip()}", flush=True)
-        proc.wait()
-        timer.cancel()
+                print(f"[{slug}] [{tag}] {line.rstrip()}", flush=True)
+
+    with (out_dir / "agsci.log").open("w") as logf:
+        procs = [subprocess.Popen(g["cmd"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+                                  stdin=subprocess.DEVNULL) for g in groups]
+        timers = [threading.Timer(loop_s, hard_stop, args=(proc, log)) for proc in procs]   # the deadline is not a suggestion
+        for t in timers:
+            t.start()
+        threading.Thread(target=keep_best, daemon=True).start()
+        pumps = [threading.Thread(target=pump, args=(g, proc, logf)) for g, proc in zip(groups, procs)]
+        for t in pumps:
+            t.start()
+        for t in pumps:
+            t.join()
+        for proc in procs:
+            proc.wait()
+        for t in timers:
+            t.cancel()
         stop.set()
-    log.emit("stage_end", seconds=round(time.monotonic() - t1, 1), outputs={"exit": proc.returncode})
+    log.emit("stage_end", seconds=round(time.monotonic() - t1, 1), outputs={"exit": [proc.returncode for proc in procs]})
 
     # 4. Collect the best cut
     log.set_stage("collect")
-    log.emit("stage_start", inputs={"run_root": str(run_root.relative_to(REPO))})
-    final, winner = collect(run_root, out_dir, log)
+    log.emit("stage_start", inputs={"run_roots": [str(r.relative_to(REPO)) for r in run_roots]})
+    final, winner = collect(run_roots, out_dir, log)
     log.emit("stage_end", outputs={"final": str(final) if final else None})
+
+    # 5. Audio pass: Gemini hears the winner and edits only its sound; kept only if the judge scores it higher
+    left = deadline_s - (time.monotonic() - t0) - 15
+    if final and audio_s and left > 150:
+        log.set_stage("audio")
+        log.emit("stage_start", budget_s=int(left), inputs={"winner": winner["idea_id"], "score": winner["score"]})
+        better = audio_pass.run(winner, task, task_dir, out_dir, str(FORK / ".venv" / "bin" / "python"), left, log)
+        if better:
+            winner = better
+            shutil.copytree(better["program_dir"], out_dir / "winning_program", dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("__pycache__", "*.mp4", "*.wav", "assets", "render", "eval"))
+        print(f"[{slug}] audio pass: {'kept, ' + str(better['score']) if better else 'no improvement, winner unchanged'}", flush=True)
+        log.emit("stage_end", outputs={"kept": bool(better), "score": winner["score"]})
     log.emit("run_end", output_video=str(final.relative_to(REPO)) if final else None, winner=winner,
              seconds=round(time.monotonic() - t0, 1))
-    (out_dir / "traces.json").write_text(json.dumps(build_traces(out_dir, run_root, brief_path), indent=2, ensure_ascii=False))
+    (out_dir / "traces.json").write_text(json.dumps(build_traces(out_dir, run_roots, brief_path), indent=2, ensure_ascii=False))
     return out_dir
 
 
@@ -157,11 +212,12 @@ def hard_stop(proc: subprocess.Popen, log) -> None:
         time.sleep(2)
 
 
-def scored_cuts(run_root: Path) -> list[dict]:
-    """Every judged cut on disk, best first. Read from the files, so it works while the run is going or after it was stopped."""
-    ideas = {i.get("idea_id"): i for i in load_jsonl(run_root / "ideas_history.jsonl")}
+def scored_cuts(run_roots) -> list[dict]:
+    """Every judged cut on disk, best first, across every loop. Read from the files, so it works while the run is going."""
+    run_roots = [run_roots] if isinstance(run_roots, Path) else list(run_roots)
+    ideas = {i.get("idea_id"): i for r in run_roots for i in load_jsonl(r / "ideas_history.jsonl")}
     scored = []
-    for metrics_path in sorted(run_root.glob("worker_*/ideas/*/program_*/metrics.json")):
+    for metrics_path in sorted(p for r in run_roots for p in r.glob("worker_*/ideas/*/program_*/metrics.json")):
         try:
             m = json.loads(metrics_path.read_text())
         except (json.JSONDecodeError, OSError):
@@ -174,17 +230,18 @@ def scored_cuts(run_root: Path) -> list[dict]:
             idea_id = idea_dir.name
         scored.append({"idea_id": idea_id, "idea_dir": idea_dir.name, "title": (ideas.get(idea_id) or {}).get("title"),
                        "worker": worker_of(metrics_path), "program_dir": str(metrics_path.parent),
+                       "agent": agent_of(metrics_path),
                        "score": m.get("combined_score", 0.0), "video": public.get("video"), "judge": public.get("judge"),
                        "gate_failures": public.get("gate_failures"), "error": m.get("error")})
     scored.sort(key=lambda s: s["score"] or 0, reverse=True)
     return scored
 
 
-def collect(run_root: Path, out_dir: Path, log) -> tuple[Path | None, dict | None]:
-    """Pick the best scored cut, copy it, and record why it won."""
-    scored = scored_cuts(run_root)
+def collect(run_roots, out_dir: Path, log) -> tuple[Path | None, dict | None]:
+    """Pick the best scored cut across every loop, copy it, and record why it won."""
+    scored = scored_cuts(run_roots)
     for s in scored:
-        log.emit("candidate", id=f"{s['idea_id']}:{Path(s['program_dir']).name}", level="cut", worker=s["worker"],
+        log.emit("candidate", id=f"{s['idea_id']}:{Path(s['program_dir']).name}", level="cut", worker=s["worker"], agent=s.get("agent"),
                  score=s["score"], judge=s["judge"], gate_failures=s["gate_failures"], program_dir=s["program_dir"])
     for s in scored:  # best first; fall through if a render has gone missing
         if not s["score"]:
@@ -216,6 +273,20 @@ def rerender(program_dir: Path, out: Path) -> Path | None:
         return None
 
 
+def agent_of(path: Path) -> str | None:
+    """Which loop made this cut: the harness, plus the model from that loop's config."""
+    for parent in path.parents:
+        if parent.parent.name == "results":
+            harness = next((p.name for p in path.parents if p.parent == parent), None)
+            try:
+                cfg = (parent / harness / ".hydra" / "overrides.yaml").read_text() if harness else ""
+            except OSError:
+                cfg = ""
+            m = re.search(r"agent\.model=(\S+)", cfg)
+            return f"{harness}:{m.group(1)}" if m else harness
+    return None
+
+
 def worker_of(path: Path) -> str | None:
     return next((p for p in path.parts if p.startswith("worker_")), None)
 
@@ -232,13 +303,27 @@ def load_jsonl(path: Path) -> list[dict]:
     return out
 
 
-def build_traces(out_dir: Path, run_root: Path, brief_path: str) -> dict:
+def music_credits(program_dir: Path) -> list[dict]:
+    """The bank tracks the winning program uses, with the attribution line each licence asks for."""
+    try:
+        bank = json.loads((REPO / "Music" / "tracks.json").read_text())
+        code = "\n".join(p.read_text(errors="ignore") for p in program_dir.rglob("*.py"))
+    except OSError:
+        return []
+    tracks = bank.get("tracks", []) if isinstance(bank, dict) else bank
+    return [{"id": t["id"], "title": t.get("title"), "artist": t.get("artist"), "licence": t.get("licence"),
+             "source_url": t.get("source_url"),
+             "attribution": t.get("attribution") or f"\"{t.get('title')}\" by {t.get('artist')} ({t.get('licence')})"}
+            for t in tracks if isinstance(t, dict) and t.get("id") and t["id"] in code]
+
+
+def build_traces(out_dir: Path, run_roots, brief_path: str) -> dict:
     """traces.json: our own events plus Sakana's records of every idea and attempt."""
     events = read_events(out_dir)
     start = next((e for e in events if e["kind"] == "run_start"), {})
     end = next((e for e in reversed(events) if e["kind"] == "run_end"), {})
     steps = []
-    for stage in ("research", "task", "investigate", "collect"):
+    for stage in ("research", "task", "investigate", "collect", "audio"):
         evs = [e for e in events if e["stage"] == stage]
         s_start = next((e for e in evs if e["kind"] == "stage_start"), {})
         s_end = next((e for e in evs if e["kind"] == "stage_end"), {})
@@ -253,14 +338,20 @@ def build_traces(out_dir: Path, run_root: Path, brief_path: str) -> dict:
             "outputs": s_end.get("outputs", {}), "duration_ms": int((s_end.get("seconds") or 0) * 1000),
         }
         if stage == "investigate":
-            step["ideas"] = load_jsonl(run_root / "ideas_history.jsonl")
-            step["attempts"] = load_jsonl(run_root / "attempts_history.jsonl")
-            step["shared_memory"] = load_jsonl(run_root / "memory.jsonl")
+            step["ideas"] = [dict(x, loop=str(r.parent.name)) for r in run_roots for x in load_jsonl(r / "ideas_history.jsonl")]
+            step["attempts"] = [dict(x, loop=str(r.parent.name)) for r in run_roots for x in load_jsonl(r / "attempts_history.jsonl")]
+            step["shared_memory"] = [dict(x, loop=str(r.parent.name)) for r in run_roots for x in load_jsonl(r / "memory.jsonl")]
         if stage == "collect":
             step["candidates"] = [e for e in evs if e["kind"] == "candidate"]
             step["decisions"] = [e for e in evs if e["kind"] == "decision"]
         steps.append(step)
+    credits = music_credits(out_dir / "winning_program")
+    if credits:
+        (out_dir / "CREDITS.txt").write_text("Music\n" + "\n".join(c["attribution"] for c in credits) + "\n")
     return {"brief": brief_path, "output_video": end.get("output_video"), "started_at": start.get("ts"),
+            "music_credits": credits,
+            "judges": {"frames_vs_brand": f"claude {os.environ.get('LIGHTBULB_JUDGE_MODEL', 'opus')}",
+                       "sound_sync_motion": "gemini via the Antigravity CLI (watches the mp4 with sound)"},
             "finished_at": end.get("ts") or datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "system": "Lightbulb Labs fork of Sakana's Agentic Scientist (agentic-scientist/)",
             "compute": {k: start.get(k) for k in ("compute", "workers", "rounds", "deadline_s", "agent", "model", "seed")},
@@ -275,7 +366,9 @@ if __name__ == "__main__":
     p.add_argument("--agent", default="claude")
     p.add_argument("--model", default=os.environ.get("LIGHTBULB_AGENT_MODEL", "sonnet"))
     p.add_argument("--seed", type=int, default=int(time.time()))
+    p.add_argument("--agents", default=os.environ.get("LIGHTBULB_AGENTS", ""),
+                   help="the team of workers, e.g. 'claude:sonnet=2,claude:opus=1,antigravity=1'; one Sakana loop per entry")
     a = p.parse_args()
     with ThreadPoolExecutor(len(a.briefs)) as pool:  # briefs run side by side
-        for out in pool.map(lambda b: run_brief(b, a.compute, a.minutes, a.agent, a.model, a.seed), a.briefs):
+        for out in pool.map(lambda b: run_brief(b, a.compute, a.minutes, a.agent, a.model, a.seed, a.agents), a.briefs):
             print(f"{out}/final.mp4" if (out / "final.mp4").exists() else f"{out}: no cut produced", file=sys.stderr)

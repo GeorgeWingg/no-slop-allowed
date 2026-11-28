@@ -341,6 +341,10 @@ def main(program_path: str, results_dir: str, verbose: bool = True) -> None:
             frames = sample_frames(video, info["duration"], 8, work)
             audio = audio_summary(video, work) if info["has_audio"] else {"rms_db": -120.0, "onsets_s": []}
             fails = gates(info, frames, audio)
+            code = "\n".join(f.read_text(errors="ignore") for f in Path(program_path).resolve().parent.glob("*.py")
+                              if f.name != "toolkit.py")
+            if TASK.get("music_picks") and "music(" not in code:
+                fails.append("no real track: the music must come from the team's bank through tk.music(), not be synthesised")
             metrics["public"] = {"video": video, "probe": info, "audio": audio, "gate_failures": fails}
             if fails:
                 message = "Gate failures: " + "; ".join(fails)
