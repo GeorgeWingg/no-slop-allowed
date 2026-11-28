@@ -81,5 +81,20 @@
     "traces": [
       "outputs/hidden-03-drake/traces.json"
     ]
+  },
+  "_uploaded": {
+    "note": "Uploaded set. Every video is an unedited system output; George chose among the system's own judged cuts (no hand edits).",
+    "01-louis-vuitton": [
+      "c01_signature_in_the_dark (4.63)",
+      "c01_w02_one_pull_opens_all (5.37)",
+      "c02_monogram_select_screen (4.44)"
+    ],
+    "02-no-slop-allowed": [
+      "c01_one_room_harness_spec_sheet (6.11, venue footage run)",
+      "c01_ramen_space_power_on (6.48, neon-sign run)"
+    ],
+    "03-drake": [
+      "c2_views_rim_keys_on_hit (4.81)"
+    ]
   }
 }
