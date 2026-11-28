@@ -17,6 +17,7 @@ import mimetypes
 import os
 import re
 import sys
+import threading
 import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -64,10 +65,12 @@ def load(path: Path, default=None):
 
 def rel(path) -> str | None:
     """Path as the browser asks for it (/file/<rel>), or None when outside the repo or missing."""
+    if path is None:
+        return None
     try:
         p = Path(path).resolve()
         return p.relative_to(REPO).as_posix() if p.exists() else None
-    except (ValueError, OSError):
+    except (ValueError, OSError, TypeError):
         return None
 
 
@@ -340,8 +343,9 @@ def worker_state(wdir: Path, t0: float, now: float, attempts: list[dict] | None 
             active_log = newest((wdir / "_idea_generation").glob("*/idea_agent_*.log"))
         else:
             state = "building"
-            running = next((c for c in reversed(cuts) if c["phase"] in ("rendering", "judging")), None)
-            writing = next((c for c in reversed(cuts) if c["phase"] == "writing"), None)
+            here = [c for c in cuts if c["idea"] == last.get("idea_dir")] or cuts[-1:]
+            running = next((c for c in reversed(here) if c["phase"] in ("rendering", "judging")), None)
+            writing = next((c for c in reversed(here) if c["phase"] == "writing"), None)
             if running:
                 state = f"{running['phase']} v{running['n']}"
             elif writing:
@@ -352,13 +356,26 @@ def worker_state(wdir: Path, t0: float, now: float, attempts: list[dict] | None 
     if active_log:
         live = log_digest(active_log, tail_bytes=160_000)[-6:]
     ideas.sort(key=lambda i: i["started"])
-    if not finished and last and last["end"] is None and last["kind"] == "build" and ideas:
+    stalled = bool(not finished and last and last["end"] is None and last_seen and now - last_seen > 150)
+    if stalled:
+        state = "stopped responding"
+    if not finished and not stalled and last and last["end"] is None and last["kind"] == "build" and ideas:
         ideas[-1]["active"] = True
+    if not finished and not stalled and last and last["end"] is None and last["kind"] == "idea" and ideas \
+            and ideas[-1]["started"] >= last["start"] - 2:
+        ideas[-1]["drafting"] = True  # Sakana copies the idea in a few seconds before its idea step ends
     best = max((c["score"] for c in cuts if c["score"] is not None), default=None)
     end_t = max([c["end"] for c in clips if c["end"] is not None], default=None)
-    lane = activity(clips, wdir / "ideas", cuts, t0, (min(now, (last_seen or now) + 150)) - t0)
+    if not finished and last_seen and now - last_seen > 150:
+        # The agent went quiet: its open step ended, as far as anyone can tell, when it was last heard from.
+        quiet = [dict(c, end=max(c["start"], last_seen - t0)) if c["end"] is None else c for c in clips]
+        lane = activity(quiet, wdir / "ideas", cuts, t0, last_seen - t0)
+        if lane:
+            lane[-1]["ended"] = "Went quiet"
+    else:
+        lane = activity(clips, wdir / "ideas", cuts, t0, (min(now, (last_seen or now) + 150)) - t0)
     return {"name": wdir.name, "index": index, "state": state, "finished": finished, "last_seen": last_seen,
-            "clips": clips, "ideas": ideas, "live": live, "best": best, "end": end_t, "lane": lane,
+            "clips": clips, "ideas": ideas, "live": live, "best": best, "end": end_t, "lane": lane, "stalled": stalled,
             "active_log": rel(active_log) if active_log else None, "_cuts": cuts}
 
 
@@ -388,7 +405,7 @@ def version_state(idir: Path, pdir: Path, n: int, t0: float) -> dict:
             except OSError:
                 pass
             phase = "judging" if "[3/4]" in stdout else "rendering"
-        video = rel(att / "render" / "final.mp4")
+        video = rel(att / "render" / "final.mp4") if phase != "rendering" else None
         frames = [rel(p) for p in sorted(att.glob("frame_*.jpg"))]
         sheet = rel(att / "contact_sheet.jpg")
         if (att / "contact_sheet.jpg").exists():  # the evaluator writes the sheet right before calling the judge
@@ -420,18 +437,24 @@ def version_state(idir: Path, pdir: Path, n: int, t0: float) -> dict:
 # ---------- agent logs ----------
 
 _tool_cache: dict = {}
+_tool_lock = threading.Lock()
 
 
 def tool_events(path: Path) -> tuple[list[dict], dict]:
     """Every tool call in a coding agent's stream, with when it started and when its result came back.
     Parsed incrementally: logs run to megabytes and the page polls every two seconds."""
     try:
-        size = path.stat().st_size
+        st = path.stat()
     except OSError:
         return [], {}
+    with _tool_lock:
+        return _tool_events_locked(path, st.st_size, st.st_mtime)
+
+
+def _tool_events_locked(path: Path, size: int, mtime: float) -> tuple[list[dict], dict]:
     c = _tool_cache.get(str(path))
     if c is None or size < c["offset"]:
-        c = {"offset": 0, "calls": [], "results": {}, "partial": b""}
+        c = {"offset": 0, "calls": [], "results": {}, "partial": b"", "last_ts": None}
         _tool_cache[str(path)] = c
     if size > c["offset"]:
         with path.open("rb") as f:
@@ -449,6 +472,8 @@ def tool_events(path: Path) -> tuple[list[dict], dict]:
             except json.JSONDecodeError:
                 continue
             ts = epoch(e.get("timestamp"))
+            if ts:
+                c["last_ts"] = max(c["last_ts"] or 0, ts)
             for b in (e.get("message") or {}).get("content") or []:
                 if not isinstance(b, dict):
                     continue
@@ -458,13 +483,19 @@ def tool_events(path: Path) -> tuple[list[dict], dict]:
                     c["results"][b["tool_use_id"]] = ts
     if len(_tool_cache) > 200:
         _tool_cache.clear()
+        _tool_cache[str(path)] = c
+    # The newest moment the log can vouch for. Logs are written in 64 KB blocks, so this can trail the agent.
+    c["results"]["__last__"] = max(c["last_ts"] or 0, 0) or mtime
     return c["calls"], c["results"]
+
+
+WRITES = re.compile(r"cat\s*>{1,2}\s*\S|>{1,2}\s*\S+\.(py|toml|json|txt)\b|\bsed\s+-i|\bperl\s+-[a-z]*i|\btee\s|apply_patch|\bpython3?\s+-\s*<<")
 
 
 def classify(call: dict) -> tuple[str, int | None]:
     """What a tool call means for the ad: (activity, version number if it touches one)."""
     tool, inp = call["tool"], call["input"]
-    text = json.dumps(inp)[:2000]
+    text = json.dumps(inp)[:4000]
     ms = [int(x) for x in re.findall(r"program_(\d+)", text)]
     v = max(ms) if ms and max(ms) > 0 else None
     if tool == "Skill":
@@ -474,19 +505,31 @@ def classify(call: dict) -> tuple[str, int | None]:
         return "wait", v
     if tool == "Bash":
         cmd = str(inp.get("command", ""))
-        if re.search(r"codex_image_gen|imagegen|fal_still|fal_animate|queue\.fal\.run", cmd):
-            return "gen", v
+        if re.search(r"evaluate_program|evaluate\.py\s+--", cmd):  # running the evaluator, not reading it
+            m = re.search(r"--program[_-]path[ =]\S*?program_(\d+)", cmd)
+            return "render", int(m.group(1)) if m else v
+        if re.search(r"python\S*\s+(-\S+\s+)*\S*codex_image_gen\.py|fal_still\(|fal_animate\(|queue\.fal\.run", cmd):
+            return "gen", v  # running the image or video generator, not reading about it
         if re.search(r"(^|[;&|]\s*)(until|while)\b|\bsleep\s+\d", cmd):
             return "wait", v
-        if re.search(r"evaluate_program|evaluate\.py\s+--", cmd):  # running the evaluator, not reading it
-            return "render", v
+        if WRITES.search(cmd):
+            return "code", v
         return "look", v
     if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         path = str(inp.get("file_path", ""))
+        m = re.search(r"program_(\d+)", path)
+        v = int(m.group(1)) if m and int(m.group(1)) > 0 else None
         if "program_" in path or path.endswith((".py", ".toml")):
             return "code", v
         return "notes", v
     return "look", v
+
+
+def typed(call: dict) -> bool:
+    """Whether the time before a call was spent typing it (a long Write or edit), not thinking."""
+    inp = call["input"]
+    size = sum(len(str(inp.get(k, ""))) for k in ("content", "new_string", "command", "edits"))
+    return size > 900
 
 
 def paint(segs: list[dict], seg: dict) -> list[dict]:
@@ -521,26 +564,41 @@ def activity(clips: list[dict], ideas_dir: Path, cuts: list[dict], t0: float, no
         if clip["kind"] == "idea":
             segs.append({"kind": "idea", "start": clip["start"], "end": end, "open": open_, "title": clip.get("title")})
             continue
-        # The time before a tool call is the model producing it (a long Write is mostly typing the program),
-        # and the time until its result is the tool running. Both belong to that call's activity.
+        # The time before a tool call is the model producing it: typing, if the call is long (a Write of a whole
+        # program), otherwise thinking. The time until its result is the tool running.
         lane = []
         cursor = clip["start"]
         log = newest((ideas_dir / clip["idea_dir"]).glob("agent_*.log")) if clip.get("idea_dir") else None
+        log_end = end
         if log:
             calls, results = tool_events(log)
+            log_end = min(end, (results.get("__last__") or (t0 + end)) - t0)
             calls = [c for c in calls if c["ts"] and clip["start"] - 1 <= c["ts"] - t0 <= end + 1]
+            bg_gen = False
             for call in calls:
                 kind, v = classify(call)
-                a = call["ts"] - t0
+                if kind == "gen" and call["input"].get("run_in_background"):
+                    bg_gen = True
+                elif kind in ("code", "render", "judge", "idea", "check", "notes"):
+                    bg_gen = False
+                if kind == "wait" and bg_gen:
+                    kind = "gen"  # waiting on an image or clip it started in the background
+                a = min(call["ts"] - t0, end)
                 done = results.get(call["id"])
-                b = min(end, (done - t0) if done else end)
                 if a - cursor > 0.05:
-                    lane = paint(lane, {"kind": kind, "start": cursor, "end": min(a, end), "v": v, "open": False})
+                    lane = paint(lane, {"kind": kind if (kind in ("code", "notes") and typed(call)) else "think",
+                                        "start": cursor, "end": a, "v": v if kind in ("code", "notes") else None, "open": False})
                 pending = done is None
-                lane = paint(lane, {"kind": kind, "start": min(a, end), "end": max(min(a, end), b), "v": v, "open": open_ and pending})
-                cursor = max(cursor, b if not pending else end)
-        if end - cursor > 0.05:  # no tool call yet: the model is still thinking or typing
-            lane = paint(lane, {"kind": "think", "start": cursor, "end": end, "open": open_})
+                # a call with no result runs to now if the step is live, else to where the log stops
+                b = (done - t0) if done else (end if open_ else max(a, log_end))
+                b = min(end, max(a, b))
+                lane = paint(lane, {"kind": kind, "start": a, "end": b, "v": v, "open": open_ and pending})
+                cursor = max(cursor, b)
+        if end - cursor > 0.05:
+            if open_ or cursor < log_end - 0.05:  # no tool call yet: the model is still thinking or typing
+                lane = paint(lane, {"kind": "think", "start": cursor, "end": end if open_ else log_end, "open": open_})
+            if not open_ and end - max(cursor, log_end) > 1:  # the log stops before the step does
+                lane = paint(lane, {"kind": "unknown", "start": max(cursor, log_end), "end": end, "open": False})
         for cut in (c for c in cuts if c["idea"] == clip.get("idea_dir") and c["eval_start"] is not None):
             e_end = cut["eval_end"] if cut["eval_end"] is not None else end
             j = cut["judge_start"]
@@ -551,6 +609,8 @@ def activity(clips: list[dict], ideas_dir: Path, cuts: list[dict], t0: float, no
                 lane = paint(lane, {"kind": "judge", "start": j, "end": e_end, "v": cut["n"], "cut": cut["id"], "open": live})
         for s in lane:  # name the version a stretch of reading or coding belongs to
             s.setdefault("title", clip.get("title"))
+        if clip.get("exit") not in (None, 0) and lane:  # the step was killed: Sakana's idea timeout, or a crash
+            lane[-1]["ended"] = "Timed out" if clip.get("exit") == 124 else f"Stopped (exit {clip.get('exit')})"
         segs.extend(lane)
     merged: list[dict] = []
     for s in segs:
@@ -563,6 +623,8 @@ def activity(clips: list[dict], ideas_dir: Path, cuts: list[dict], t0: float, no
         if same:
             m["end"], m["open"] = s["end"], s["open"]
             m["v"], m["cut"] = m.get("v") or s.get("v"), m.get("cut") or s.get("cut")
+            if s.get("ended"):
+                m["ended"] = s["ended"]
         else:
             merged.append(dict(s))
     for s in merged:
@@ -641,6 +703,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        if host not in ("127.0.0.1", "localhost", "::1", ""):
+            return self.send_json({"error": "this monitor only answers on localhost"}, 403)
         url = urlparse(self.path)
         path = unquote(url.path)
         q = parse_qs(url.query)

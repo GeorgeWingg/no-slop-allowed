@@ -26,10 +26,18 @@ body { background: var(--table); color: var(--ink); font: 14px/1.45 var(--text);
 body > header, body > main, body > #tlwrap { grid-column: 2; }
 
 /* threads: every run, grouped by brief, newest first */
-#threads { grid-column: 1; grid-row: 1 / -1; width: 264px; background: #1D2023; color: #E6E9E6; display: flex; flex-direction: column; min-height: 0; }
-body.nothreads #threads { display: none; }
-.th-head { display: flex; justify-content: flex-end; padding: 10px 12px 0; }
+/* The panel is a 264px sheet pinned to the right edge of a column that grows from 0, so it pulls out from the left
+   while the page makes room at the same speed. The one toggle button is fixed to the window and never moves. */
+:root { --side: 264px; --slide: 240ms cubic-bezier(.3, .7, .2, 1); }
+#threads { grid-column: 1; grid-row: 1 / -1; width: var(--side); background: #1D2023; color: #E6E9E6; position: relative; overflow: hidden;
+  min-height: 0; transition: width var(--slide), visibility 0s; }
+body.nothreads #threads { width: 0; visibility: hidden; transition: width var(--slide), visibility 0s linear 240ms; }
+.th-sheet { position: absolute; top: 0; bottom: 0; right: 0; width: var(--side); display: flex; flex-direction: column; }
+.th-head { height: 52px; flex: 0 0 auto; }
 .th-list { overflow-y: auto; padding: 0 8px 16px; flex: 1; min-height: 0; }
+#sidebtn { position: fixed; left: 14px; top: 21px; z-index: 30; color: #E6E9E6; transition: color var(--slide); }
+body.nothreads #sidebtn { color: var(--ink); }
+body.booting #threads, body.booting #sidebtn, body.booting header { transition: none; }
 .th-group { margin-top: 14px; }
 .th-group > div { padding: 4px 10px; font-size: 13px; color: #9BA39F; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .th { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 6px; color: #E6E9E6; }
@@ -56,7 +64,8 @@ a { color: inherit; }
 .num { font-family: var(--num); font-variant-numeric: tabular-nums; }
 
 /* ---------- top bar ---------- */
-header { display: flex; align-items: center; gap: 20px; padding: 10px 18px; border-bottom: 1px solid var(--rule); }
+header { display: flex; align-items: center; gap: 20px; padding: 10px 18px; border-bottom: 1px solid var(--rule); transition: padding-left var(--slide); }
+body.nothreads header { padding-left: 58px; }
 .mark { font-weight: 600; font-size: 16px; white-space: nowrap; }
 .runs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
 .clock { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; }
@@ -67,7 +76,7 @@ header { display: flex; align-items: center; gap: 20px; padding: 10px 18px; bord
 .status small { display: block; color: var(--soft); font-size: 12px; }
 
 /* ---------- main: tree + inspector ---------- */
-main { display: grid; grid-template-columns: minmax(0, 1fr) 480px; min-height: 0; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) var(--insp, 480px); min-height: 0; }
 #treebox { overflow: hidden; position: relative; min-height: 0; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 #treebox.dragging { cursor: grabbing; }
 #tree { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
@@ -113,8 +122,21 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 480px; min-height: 0
 .ver.pending.on { border-color: var(--bulb); color: #6B5300; }
 
 /* inspector */
-#insp { background: var(--paper); border-left: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; min-width: 0; }
-.player { background: var(--film); height: 46vh; min-height: 260px; display: flex; gap: 8px; justify-content: center; padding: 10px; overflow-x: auto; }
+#insp { background: var(--paper); border-left: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 0 auto minmax(0, 1fr); min-height: 0; min-width: 0; position: relative; overflow: hidden; }
+/* drag the panel's left edge to change its width, and the edge under the video to change the video's height */
+.grip { position: absolute; z-index: 7; touch-action: none; }
+.grip::after { content: ""; position: absolute; background: var(--ink); opacity: 0; transition: opacity .12s; }
+.grip:hover::after, .grip:focus-visible::after, .grip.on::after { opacity: .55; }
+.grip:focus-visible { outline: none; }
+#gripx { left: 0; top: 0; bottom: 0; width: 9px; cursor: col-resize; }
+#gripx::after { left: 0; top: 0; bottom: 0; width: 2px; }
+.gripy-row { position: relative; height: 0; }
+#gripy { left: 0; right: 0; top: -5px; height: 10px; cursor: row-resize; }
+#gripy::after { top: 4px; left: 0; right: 0; height: 2px; background: var(--paper); }
+body.resizing { user-select: none; -webkit-user-select: none; }
+body.resizing.x * { cursor: col-resize !important; } body.resizing.y * { cursor: row-resize !important; }
+body.resizing video { pointer-events: none; }
+.player { background: var(--film); height: var(--playerh, 46vh); min-height: 160px; max-height: max(160px, calc(var(--insph, 100vh) - 290px)); display: flex; gap: 8px; justify-content: center; padding: 10px; overflow-x: auto; }
 .player figure { margin: 0; height: 100%; aspect-ratio: 9 / 16; position: relative; flex: 0 0 auto; border-radius: 3px; overflow: hidden; background: #000; }
 .player video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .player figcaption { position: absolute; left: 0; right: 0; bottom: 0; color: #fff; padding: 16px 6px 5px; font: 700 18px/1 var(--num);
@@ -144,7 +166,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 480px; min-height: 0
 .pin::before { content: ""; position: absolute; left: 50%; top: -6px; height: 6px; border-left: 1.5px solid currentColor; }
 .pin.on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
 .vt .head { position: absolute; top: 16px; height: 54px; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; }
-.vtnote { grid-column: 1 / -1; min-height: 20px; font-size: 13px; line-height: 1.35; color: #3C4240; }
+.vtnote { grid-column: 1 / -1; height: 35px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 13px; line-height: 17.5px; color: #3C4240; }
 .vtnote b { font: 700 14px/1 var(--num); margin-right: 6px; }
 .vtnote.bad b { color: var(--cut); } .vtnote.good b { color: #1F6B45; }
 .moment { display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--rule); width: 100%; }
@@ -242,31 +264,40 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
 .k-wait { background: #F1EFE8; color: #6B5300; box-shadow: inset 0 0 0 1px #D9CFA8; }
 .k-check { background: #A9B8A0; color: var(--ink); }
 .k-notes { background: #CFC7B3; color: var(--ink); }
+.k-unknown { background: repeating-linear-gradient(90deg, transparent 0 3px, #C9CEC9 3px 4px); color: var(--soft); }
+.chip.ended { font: 600 11px/17px var(--text); cursor: default; }
 .k-harness { background: transparent; color: var(--soft); box-shadow: inset 0 0 0 1px #C9CEC9; }
 .seg.open::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 3px; background: var(--bulb); animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: .2; } }
-@media (prefers-reduced-motion: reduce) { .seg.open::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .seg.open::after { animation: none; } :root { --slide: 0ms linear; } body.nothreads #threads { transition: none; } }
 
 @media (max-width: 1100px) {
   html, body { height: auto; }
   body { overflow: visible; display: block; }
-  #threads { position: fixed; left: 0; top: 0; bottom: 0; z-index: 20; box-shadow: 0 0 0 100vmax rgba(0,0,0,.25); }
+  #threads { position: fixed; left: 0; top: 0; bottom: 0; z-index: 20; }
+  body:not(.nothreads) #threads { box-shadow: 0 0 0 100vmax rgba(0,0,0,.25); }
+  header, body.nothreads header { padding-left: 58px; }
+  #sidebtn { top: 12px; }
   main { grid-template-columns: minmax(0, 1fr); min-height: auto; }
   #tlwrap { position: sticky; bottom: 0; z-index: 5; }
+  #gripx { display: none; }
   #treebox { height: 70vh; } #insp { border-left: 0; border-top: 1px solid var(--rule); } .body { max-height: 70vh; }
   header { flex-wrap: wrap; } .clock .t { font-size: 30px; }
   #timeline { max-height: none; overflow-x: auto; } .tl { min-width: 860px; }
 }
 </style>
 </head>
-<body>
+<body class="booting">
+<button class="sidebtn" id="sidebtn" data-side="toggle" aria-controls="threads" aria-label="Hide runs" title="Runs ([)"><i></i></button>
 <aside id="threads" aria-label="Runs">
-  <div class="th-head"><button class="sidebtn" data-side="close" aria-label="Hide runs" title="Hide runs ([)"><i></i></button></div>
-  <nav class="th-list" id="thlist"></nav>
+  <div class="th-sheet">
+    <div class="th-head"></div>
+    <nav class="th-list" id="thlist"></nav>
+  </div>
 </aside>
 <header>
   <div class="mark">Lightbulb Labs</div>
-  <div class="runs"><button class="sidebtn" id="sideopen" data-side="open" aria-label="Show runs" title="Show runs ([)"><i></i></button><span class="current" id="current"></span></div>
+  <div class="runs"><span class="current" id="current"></span></div>
   <div class="clock" id="clock"></div>
 </header>
 <main>
@@ -275,7 +306,9 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
     <div id="tree"></div>
   </section>
   <section id="insp" aria-label="Inspector">
+    <div class="grip" id="gripx" role="separator" aria-orientation="vertical" aria-label="Resize the panel" tabindex="0" title="Drag to resize. Double-click to reset."></div>
     <div class="player" id="player"></div>
+    <div class="gripy-row"><div class="grip" id="gripy" role="separator" aria-orientation="horizontal" aria-label="Resize the video" tabindex="0" title="Drag to resize. Double-click to reset."></div></div>
     <div class="bar" id="bar"></div>
     <div class="tabsw"><div class="tabs" id="tabs" role="tablist"></div><div class="body" id="body"></div></div>
   </section>
@@ -324,10 +357,10 @@ async function pollRun() {
   try {
     const st = await getJSON("/api/run/" + encodeURIComponent(id));
     if (id !== ui.run || st.error) return;
-    ui.st = st; ui.fetched = Date.now();
+    ui.st = st; ui.fetched = Date.now(); ui.lost = false;
     if (ui.follow) { ui.cut = st.winner || null; const c = cutById(ui.cut); ui.node = c ? ideaKey(c.worker, c.idea) : "root"; }
     render();
-  } catch (e) {}
+  } catch (e) { if (ui.st && id === ui.run && Date.now() - ui.fetched > 10000 && !ui.lost) { ui.lost = true; renderClock(); renderTimeline(); } }
 }
 function pick(id) {
   ui.run = id; ui.st = null; ui.cut = null; ui.node = null; ui.follow = true; ui.compare = false;
@@ -339,7 +372,7 @@ const cutById = (id) => ui.st && ui.st.cuts.find((c) => c.id === id);
 const ideaKey = (w, dir) => `idea:${w}/${dir}`;
 const versionsOf = (w, dir) => ui.st.cuts.filter((x) => x.worker === w && x.idea === dir).sort((a, b) => a.n - b.n);
 const bestCut = (list) => list.filter((c) => c.score != null && c.correct).sort((a, b) => b.score - a.score)[0] || list.filter((c) => c.video).pop() || null;
-function elapsedNow() { const st = ui.st; if (!st) return 0; return st.status === "running" ? st.elapsed + (Date.now() - ui.fetched) / 1000 : st.elapsed; }
+function elapsedNow() { const st = ui.st; if (!st) return 0; return st.status === "running" && !ui.lost ? st.elapsed + (Date.now() - ui.fetched) / 1000 : st.elapsed; }
 
 // ---------- header ----------
 const shortName = (s) => String(s).replace(/^Teenage Engineering\s+/i, "").slice(0, 28);
@@ -364,18 +397,26 @@ function renderRuns() {
 }
 function setSide(open) {
   document.body.classList.toggle("nothreads", !open); store.set("lb.threads", open ? "1" : "0");
-  $("sideopen").style.display = open ? "none" : "";
-  last.tree = null; last.timeline = null; if (ui.st) { renderTree(); renderTimeline(); }
+  const b = $("sidebtn"); b.setAttribute("aria-expanded", open); b.setAttribute("aria-label", open ? "Hide runs" : "Show runs");
+  $("threads").inert = !open;
 }
+// The page makes room as the panel slides. A fitted tree keeps fitting on every frame; the timeline, whose labels
+// depend on its width in pixels, is redrawn once the slide has finished.
+new ResizeObserver(() => { if (ui.st && ui.view.fit) fitView(); }).observe($("treebox"));
+$("threads").addEventListener("transitionend", (e) => {
+  if (e.target.id !== "threads" || e.propertyName !== "width") return;
+  last.timeline = null; if (ui.st) renderTimeline();
+});
 
 function renderClock() {
   const st = ui.st; if (!st) return;
   const el = elapsedNow(), over = st.deadline_s && el > st.deadline_s;
-  const judged = st.cuts.filter((c) => c.score != null).length, busy = st.workers.filter((w) => !w.finished).length;
+  const judged = st.cuts.filter((c) => c.score != null).length, busy = st.workers.filter((w) => !w.finished && !w.stalled).length;
   const stage = (st.stages.filter((s) => s.end == null).pop() || {}).name;
   const word = { research: "Researching the brand", task: "Setting up the task", investigate: `${busy} of ${st.workers.length} agents working`, collect: "Picking the final cut" }[stage] || "Running";
   let line, sub;
-  if (st.status === "running") { line = word; sub = `${judged} cut${judged === 1 ? "" : "s"} judged` + (st.deadline_s ? `, ${mmss(Math.max(0, st.deadline_s - el))} left` : ""); }
+  if (ui.lost) { line = "Lost connection to the monitor"; sub = `Last update ${mmss((Date.now() - ui.fetched) / 1000)} ago. Start monitor/server.py again.`; }
+  else if (st.status === "running") { line = word; sub = `${judged} cut${judged === 1 ? "" : "s"} judged` + (st.deadline_s ? `, ${mmss(Math.max(0, st.deadline_s - el))} left` : ""); }
   else if (st.status === "done") { line = st.final ? "Finished, final cut chosen" : "Finished"; sub = `${judged} cuts judged across ${st.workers.length} agents` + (st.cost && st.cost.usd ? `, $${st.cost.usd.toFixed(2)} of model time` : ""); }
   else { line = "Stopped before it finished"; sub = "No agent has written anything for over two minutes"; }
   $("clock").className = "clock" + (over ? " over" : "");
@@ -392,6 +433,7 @@ function buildTree(st) {
     nodes.root.kids.push(wk);
     let best = wk;
     for (const idea of w.ideas) {
+      if (idea.drafting && /thinking/.test(w.state)) continue;  // shown as the idea being written
       const k = ideaKey(w.index, idea.dir);
       nodes[k] = { id: k, kind: "idea", w, idea, kids: [], edge: idea.best_updated ? "best" : "plain" };
       nodes[best].kids.push(k);
@@ -431,7 +473,7 @@ function renderTree() {
       html += `<div class="node root ${ui.node === "root" ? "sel" : ""}" style="${style}"><button class="pick" data-node="root" aria-label="Brief and starting program"></button>
         <span><b>Starting program</b><br><small>The baseline every agent copies</small></span><small>Brief</small></div>`;
     } else if (n.kind === "worker") {
-      const w = n.w, live = !w.finished && st.status === "running";
+      const w = n.w, live = !w.finished && !w.stalled && st.status === "running";
       const lastLine = live && w.live.length ? w.live[w.live.length - 1] : null;
       html += `<div class="node worker ${ui.node === n.id ? "sel" : ""}" style="${style}"><button class="pick" data-node="${n.id}" aria-label="Agent ${w.index}"></button>
         <div class="head"><b>Agent ${w.index}</b><span class="t2">${esc(live ? nice(w.state) : w.finished ? "Done" : nice(w.state))}</span></div>
@@ -462,7 +504,13 @@ function renderTree() {
   tree.style.width = width + "px"; tree.style.height = height + "px";
   // keep hovering videos alive across polls: only rewrite when something changed
   const sig = html + edges;
-  if (last.tree !== sig && !document.querySelector("#tree .ver video")) { last.tree = sig; tree.innerHTML = `<svg width="${width}" height="${height}">${edges}</svg>` + html; }
+  if (last.tree !== sig) {
+    if (document.querySelector("#tree .ver video")) {  // a thumbnail is playing: move the selection in place, redraw when the pointer leaves
+      last.treeStale = true;
+      tree.querySelectorAll(".node").forEach((n) => { const b = n.querySelector(".pick"); n.classList.toggle("sel", !!b && b.dataset.node === ui.node); });
+      tree.querySelectorAll(".ver[data-cut]").forEach((v) => v.classList.toggle("sel", v.dataset.cut === ui.cut));
+    } else { last.tree = sig; last.treeStale = false; tree.innerHTML = `<svg width="${width}" height="${height}">${edges}</svg>` + html; }
+  }
   if (ui.view.fit) fitView(); else applyView();
 }
 
@@ -510,6 +558,48 @@ function zoomAt(f, cx, cy) {
   box.addEventListener("dblclick", (e) => { if (!e.target.closest(".node, .canvas-ctl")) fitView(); });
 })();
 
+// ---------- inspector size: drag its left edge for width, the edge under the video for the video's height ----------
+(() => {
+  const root = document.documentElement, insp = $("insp");
+  const size = {
+    x: { key: "lb.inspW", prop: "--insp", cls: "x", get: () => insp.offsetWidth, lim: () => [340, Math.max(340, $("treebox").offsetWidth + insp.offsetWidth - 320)] },
+    y: { key: "lb.playerH", prop: "--playerh", cls: "y", get: () => $("player").offsetHeight, lim: () => [160, Math.max(160, insp.offsetHeight - 290)] },
+  };
+  const set = (a, v, save) => {
+    const [lo, hi] = a.lim(); v = Math.round(Math.max(lo, Math.min(hi, v)));
+    root.style.setProperty(a.prop, v + "px"); if (save) store.set(a.key, String(v));
+  };
+  const reset = (a) => { root.style.removeProperty(a.prop); store.set(a.key, ""); };
+  for (const [axis, el] of [["x", $("gripx")], ["y", $("gripy")]]) {
+    const a = size[axis]; let from = null;
+    const saved = parseInt(store.get(a.key), 10); if (saved) root.style.setProperty(a.prop, saved + "px");
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId);
+      from = { p: axis === "x" ? e.clientX : e.clientY, v: a.get() };
+      el.classList.add("on"); document.body.classList.add("resizing", a.cls);
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!from) return;
+      const d = (axis === "x" ? e.clientX : e.clientY) - from.p;
+      set(a, axis === "x" ? from.v - d : from.v + d, false);
+    });
+    const done = () => { if (!from) return; from = null; el.classList.remove("on"); document.body.classList.remove("resizing", a.cls); set(a, a.get(), true); };
+    el.addEventListener("pointerup", done); el.addEventListener("pointercancel", done);
+    el.addEventListener("dblclick", () => reset(a));
+    el.addEventListener("keydown", (e) => {
+      const step = { ArrowLeft: axis === "x" ? 24 : 0, ArrowRight: axis === "x" ? -24 : 0, ArrowUp: axis === "y" ? -24 : 0, ArrowDown: axis === "y" ? 24 : 0 }[e.key];
+      if (step) { e.preventDefault(); set(a, a.get() + step, true); }
+    });
+  }
+  // the video never takes so much of the panel that the verdict below it is pushed out of sight
+  const wide = window.matchMedia("(min-width: 1101px)");
+  const room = () => { if (wide.matches) root.style.setProperty("--insph", insp.offsetHeight + "px"); else root.style.removeProperty("--insph"); };
+  new ResizeObserver(room).observe(insp); room();
+  // a narrower window must not leave the panel wider than the room there is
+  window.addEventListener("resize", () => { for (const a of Object.values(size)) if (root.style.getPropertyValue(a.prop)) set(a, a.get(), false); });
+})();
+
 // ---------- inspector ----------
 function selectedIdea() {
   if (!ui.node || !ui.node.startsWith("idea:")) return null;
@@ -523,12 +613,12 @@ function selectedWorker() {
 function renderPlayer() {
   const st = ui.st, c = cutById(ui.cut);
   const list = c ? (ui.compare ? versionsOf(c.worker, c.idea).filter((v) => v.video) : [c]) : [];
-  const key = list.map((v) => v.id).join(",") || "none:" + ui.node;
+  const key = (list.length ? list : c ? [c] : []).map((v) => `${v.id}|${v.video || v.phase}`).join(",") || "none:" + ui.node + ":" + st.cuts.length;
   if (last.playerKey !== key) {
     last.playerKey = key;
     const w = selectedWorker();
     $("player").innerHTML = list.length && c.video ? list.map((v) => `<figure data-cut="${esc(v.id)}"><video src="${file(v.video)}" loop playsinline autoplay muted preload="auto" ${v.frames[0] ? `poster="${file(v.frames[0])}"` : ""}></video>${list.length > 1 ? `<figcaption><span>v${v.n}</span><span>${v.correct ? score(v.score) : "fail"}</span></figcaption>` : ""}</figure>`).join("")
-      : `<div class="empty">${c ? `Version ${c.n} is ${esc(c.phase)}. It plays here once rendered.` : w ? `Agent ${w.index} has no cut yet. Its live work is in the Agent tab below.` : st.cuts.length ? "Pick a version in the tree to play it." : "Nothing rendered yet. Each agent writes an idea, then builds, renders and judges it."}</div>`;
+      : `<div class="empty">${c ? `Version ${c.n} is ${esc(c.phase)}. It plays here once rendered.` : w ? (st.cuts.some((x) => x.worker === w.index && x.video) ? `Pick one of agent ${w.index}'s versions in the tree to play it.` : `Agent ${w.index} has no cut yet. Its work is in the Agent tab below.`) : st.cuts.length ? "Pick a version in the tree to play it." : "Nothing rendered yet. Each agent writes an idea, then builds, renders and judges it."}</div>`;
     $("player").querySelectorAll("video").forEach((v) => v.play().catch(() => {}));
   }
   $("player").querySelectorAll("figure").forEach((f) => { const v = f.querySelector("video"); v.muted = !(ui.sound && f.dataset.cut === ui.cut); });
@@ -536,7 +626,7 @@ function renderPlayer() {
   const dur = c && c.probe ? c.probe.duration : 0, hits = c && c.audio ? c.audio.onsets_s || [] : [], gaps = c && c.audio ? c.audio.silent_stretches_s || [] : [];
   put($("bar"), c ? `<div class="what">${esc(c.idea_title)}<small>Agent ${c.worker}, version ${c.n}${c.score != null ? `, ${c.correct ? score(c.score) + " out of 10" : "failed the checks"}` : ""}</small></div>
     <div class="ctls"><button class="ctl" id="pp">Pause</button><button class="ctl" id="snd" aria-pressed="${ui.sound}">Sound</button>${vers.length > 1 ? `<button class="ctl" id="cmp" aria-pressed="${ui.compare}">All versions</button>` : ""}</div>
-    ${c.video ? videoTimeline(c, dur, hits, gaps) : ""}`
+    ${c.video && dur ? videoTimeline(c, dur, hits, gaps) : ""}`
     : `<div class="what">${esc(ui.node === "root" || !ui.node ? st.product : (selectedWorker() ? "Agent " + selectedWorker().index : ""))}<small>${ui.node === "root" || !ui.node ? "The brief, what research found, and the starting point each agent was given" : "Live"}</small></div>`);
 }
 function momentsOf(c) {  // the judge's notes pinned to seconds in the cut, plus where a cold viewer would scroll away
@@ -569,7 +659,7 @@ function tick() {
       if (note.dataset.key !== key) {
         note.dataset.key = key;
         note.className = "vtnote" + (m ? (m.scroll ? "" : m.good ? " good" : " bad") : "");
-        note.innerHTML = m ? `<b>${m.t.toFixed(1)}s</b>${esc(m.note)}` : ms.length ? "" : `<span style="color:var(--soft)">${c.judge ? "This judge run gave no notes tied to moments." : ""}</span>`;
+        note.title = m ? m.note : ""; note.innerHTML = m ? `<b>${m.t.toFixed(1)}s</b>${esc(m.note)}` : ms.length ? "" : `<span style="color:var(--soft)">${c.judge ? "This judge run gave no notes tied to moments." : ""}</span>`;
         document.querySelectorAll("#vt .pin").forEach((p) => p.classList.toggle("on", m && Number(p.dataset.seek) === m.t));
       }
     }
@@ -588,13 +678,13 @@ function renderTabs() {
   else if (ui.tab === "Idea") h = ideaHtml(w, sel ? sel.idea : c && w ? w.ideas.find((i) => i.dir === c.idea) : null);
   else if (ui.tab === "Agent") {
     const idea = sel ? sel.idea : c && w ? w.ideas.find((i) => i.dir === c.idea) : null;
-    const path = (idea && idea.agent_log) || (w && w.active_log);
+    const path = (idea && idea.agent_log) || (w && (w.active_log || [...w.ideas].reverse().map((i) => i.agent_log).find(Boolean)));
     if (path && (ui.log.path !== path || (w && !w.finished && Date.now() - (ui.log.at || 0) > 5000))) loadLog(path);
     h = path ? `<p>Everything agent ${w ? w.index : ""} said and ran${idea ? " while making this idea" : ""}, newest last.</p><div class="feed">` + (ui.log.path === path ? ui.log.items : []).map((i) =>
       `<div class="it ${i.kind}"><span class="ts">${i.ts ? mmss(i.ts - st.t0) : ""}</span>${i.kind === "tool" ? `${esc(i.tool)}: ` : ""}${esc(i.text)}</div>`).join("") + `</div>` : `<p>${w ? `Agent ${w.index} has not started writing a log yet.` : "Pick an agent or an idea in the tree."}</p>`;
   } else if (ui.tab === "Code") {
-    if (c && c.source && ui.code.path !== c.source) loadCode(c.source);
-    h = c && c.source ? `<p>The program that renders this cut. <a href="${file(c.source)}" target="_blank">Open the file</a></p><pre class="code">${esc(ui.code.path === c.source ? ui.code.text : "Loading")}</pre>` : `<p>Pick a version to read its program.</p>`;
+    if (c && c.source && (ui.code.path !== c.source || (c.phase !== "judged" && Date.now() - (ui.code.at || 0) > 5000))) loadCode(c.source);
+    h = c && c.source ? `<p>The program that renders this cut. <a href="${file(c.source)}" target="_blank">Open the file</a></p><pre class="code">${esc(ui.code.path === c.source && ui.code.text ? ui.code.text : "Loading")}</pre>` : `<p>Pick a version to read its program.</p>`;
   } else if (ui.tab === "Brief") h = briefHtml(st);
   else h = `<p>What the agents wrote down for each other. Each new idea is meant to read this before it starts.</p>` +
       (st.memory.length ? st.memory.map((m) => `<div class="mem"><small>${esc(nice(m.step))} for ${esc(m.idea_id || "")}</small>${esc(m.summary)}${m.evidence ? `<small>Evidence: ${esc(m.evidence)}</small>` : ""}${m.next_action ? `<small>Next: ${esc(m.next_action)}</small>` : ""}</div>`).join("") : `<p>Nothing yet.</p>`);
@@ -606,7 +696,7 @@ async function loadLog(path) {
   ui.log = { path, items: keep, at: Date.now() };
   try { const items = await getJSON("/api/log?path=" + encodeURIComponent(path)); if (ui.log.path === path) { const el = $("body"), atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40; ui.log.items = items; renderTabs(); if (atEnd) el.scrollTop = el.scrollHeight; } } catch (e) {}
 }
-async function loadCode(path) { ui.code = { path, text: "" }; try { const t = await (await fetch(file(path))).text(); if (ui.code.path === path) { ui.code.text = t; renderTabs(); } } catch (e) {} }
+async function loadCode(path) { ui.code = { path, text: ui.code.path === path ? ui.code.text : "", at: Date.now() }; try { const t = await (await fetch(file(path))).text(); if (ui.code.path === path) { ui.code.text = t; renderTabs(); } } catch (e) {} }
 
 const CRIT = { comprehension: "A cold viewer got it", hook: "First second stops the thumb", one_idea: "One idea, carried through", truth_shown: "A real product truth is shown",
   craft: "Craft", shown_not_told: "Shown, not explained", look: "One committed look", not_generic: "Not generic", brand_fit: "Looks like the brand made it" };
@@ -668,7 +758,7 @@ function briefHtml(st) {
 
 // ---------- run timeline: time of day across the run, one row per agent, coloured by what it was doing ----------
 const KIND = { idea: "Writing the idea", look: "Reading", think: "Thinking", code: "Coding", render: "Rendering", judge: "Judging",
-  gen: "Generating media", wait: "Waiting", check: "Checking its rubrics", notes: "Writing notes", harness: "Sakana between steps" };
+  gen: "Generating media", wait: "Waiting", check: "Checking its rubrics", notes: "Writing notes", harness: "Sakana between steps", unknown: "No record in the log" };
 const clockAt = (t, secs) => new Date((ui.st.t0 + t) * 1000).toLocaleTimeString([], secs ? { hour: "2-digit", minute: "2-digit", second: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
 const segName = (s) => (KIND[s.kind] || nice(s.kind)) + (s.v && ["code", "render", "judge"].includes(s.kind) ? " v" + s.v : "");
 function span() { return Math.max(ui.st.deadline_s || 0, elapsedNow(), 60) * 1.03; }
@@ -676,6 +766,7 @@ function segEnd(s) { return s.open && ui.st.status === "running" ? Math.max(s.en
 function doingNow(w) {
   const st = ui.st;
   if (w.finished) return { text: w.best != null ? "Done" : "Done, no cut", on: false };
+  if (w.stalled) return { text: "Stopped responding", on: false };
   if (st.status !== "running") return { text: "Stopped", on: false };
   const s = (w.lane || [])[w.lane.length - 1];
   return s ? { text: `${segName(s)} for ${mmss(elapsedNow() - s.start)}`, on: true } : { text: "Starting", on: true };
@@ -729,6 +820,7 @@ function renderTimeline() {
       const target = cut ? `data-cut="${esc(cut)}"` : `data-node="worker:${w.index}"`;
       return `<button class="seg k-${s.kind} ${s.open && running && !w.finished ? "open" : ""} ${cut && cut === ui.cut ? "sel" : ""}" ${target} style="left:${pct(s.start)}%;width:${Math.max(0.05, pct(e) - pct(s.start))}%" title="${esc(tip(s))}">${label(s, w)}</button>`;
     }).join("");
+    ideas += lane.filter((s) => s.ended).map((s) => `<span class="chip fail ended" style="left:${pct(segEnd(s))}%" title="Sakana stopped this step at ${clockAt(segEnd(s), true)}">${esc(s.ended)}</span>`).join("");
     rows += `<div class="row agent">${grid}<div class="ideas">${ideas}</div><div class="band">${band}</div></div>`;
   }
   const lines = (st.deadline_s ? `<i class="line dl" style="left:${pct(st.deadline_s)}%"></i>` : "") + (running ? `<i class="line now" id="nowline" style="left:${pct(now)}%"></i>` : "");
@@ -761,7 +853,8 @@ document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-run],[data-side],[data-tab],[data-cut],[data-node],[data-seek],[data-zoom],#pp,#snd,#cmp,#vt");
   if (!t) return;
   if (t.dataset.run) { pick(t.dataset.run); renderRuns(); if (window.matchMedia("(max-width: 1100px)").matches) setSide(false); return; }
-  if (t.dataset.side) return setSide(t.dataset.side === "open");
+  if (t.dataset.side) return setSide(document.body.classList.contains("nothreads"));
+  if (!ui.st) return;  // a run is still loading
   if (t.dataset.tab) { ui.tab = t.dataset.tab; return renderTabs(); }
   if (t.id === "pp") { const v = primary(); if (v) { const play = v.paused; document.querySelectorAll("#player video").forEach((x) => (play ? x.play().catch(() => {}) : x.pause())); } return; }
   if (t.id === "snd") { ui.sound = !ui.sound; return renderPlayer(); }
@@ -781,12 +874,16 @@ document.addEventListener("mouseover", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const el = e.target instanceof Element ? e.target : null;
+  if (el && el.closest("input, textarea, select, [contenteditable], [role=separator]")) return;
+  if (e.key === " " && el && el.closest("button, a")) return;  // the focused control takes the space bar
   if (e.key === " " && ui.st && $("pp")) { e.preventDefault(); $("pp").click(); }
   if (e.key === "t" || e.key === "T") setFolded(!$("tlwrap").classList.contains("folded"));
   if (e.key === "f" || e.key === "F") fitView();
   if (e.key === "[") setSide(document.body.classList.contains("nothreads"));
 });
 setSide(store.get("lb.threads") !== "0");
+requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove("booting")));
 $("tltoggle").addEventListener("click", () => setFolded(!$("tlwrap").classList.contains("folded")));
 setFolded(store.get("lb.timelineFolded") === "1");
 window.addEventListener("resize", () => { last.tree = null; last.timeline = null; if (ui.st) { renderTree(); renderTimeline(); } });
