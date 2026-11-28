@@ -1,0 +1,855 @@
+{
+  "bank_name": "Hackathon music bank \u2014 starter pack",
+  "tracks": [
+    {
+      "id": "anthemic-sport-01-epic-orchestra-loop-wav",
+      "title": "Epic Orchestra - LOOP.wav",
+      "artist": "joshuaempyre",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/joshuaempyre/sounds/250856",
+      "download_url": "https://cdn.freesound.org/previews/250/250856_4146089-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"Epic Orchestra - LOOP.wav\" by joshuaempyre is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 5,
+      "mood": [
+        "anthemic",
+        "driving",
+        "determined"
+      ],
+      "genre": "epic cinematic drums",
+      "archetype": [
+        "anthemic-sport"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 45.7,
+      "file_path": "tracks/anthemic-sport-01-epic-orchestra-loop-wav.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'epic cinematic drums'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "anthemic-sport-02-adventure-fantasy-theme",
+      "title": "Adventure/Fantasy Theme",
+      "artist": "tyops",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/tyops/sounds/275807",
+      "download_url": "https://cdn.freesound.org/previews/275/275807_3914271-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"Adventure/Fantasy Theme\" by tyops is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 5,
+      "mood": [
+        "anthemic",
+        "driving",
+        "determined"
+      ],
+      "genre": "epic cinematic drums",
+      "archetype": [
+        "anthemic-sport"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 46.2,
+      "file_path": "tracks/anthemic-sport-02-adventure-fantasy-theme.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'epic cinematic drums'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "anthemic-sport-03-dramatic-increasing",
+      "title": "Dramatic Increasing",
+      "artist": "tyops",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/tyops/sounds/415123",
+      "download_url": "https://cdn.freesound.org/previews/415/415123_3914271-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"Dramatic Increasing\" by tyops is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 5,
+      "mood": [
+        "anthemic",
+        "driving",
+        "determined"
+      ],
+      "genre": "epic cinematic drums",
+      "archetype": [
+        "anthemic-sport"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 96.4,
+      "file_path": "tracks/anthemic-sport-03-dramatic-increasing.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'epic cinematic drums'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "lofi-playful-tech-01-raspberrymusic-lofi-hip-hop-upbeat",
+      "title": "Raspberrymusic - Lofi Hip Hop Upbeat",
+      "artist": "raspberrymusic",
+      "source": "wikimedia_audio",
+      "source_url": "https://commons.wikimedia.org/w/index.php?curid=152182241",
+      "download_url": "https://upload.wikimedia.org/wikipedia/commons/a/ad/Raspberrymusic_-_Lofi_Hip_Hop_Upbeat.ogg",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"Raspberrymusic - Lofi Hip Hop Upbeat\" by raspberrymusic is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 3,
+      "mood": [
+        "playful",
+        "deadpan",
+        "lo-fi"
+      ],
+      "genre": "lofi hip hop",
+      "archetype": [
+        "lofi-playful-tech"
+      ],
+      "hook_at_seconds": null,
+      "loopable": false,
+      "has_vocals": false,
+      "duration_seconds": 133.5,
+      "file_path": "tracks/lofi-playful-tech-01-raspberrymusic-lofi-hip-hop-upbeat.ogg",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'lofi hip hop'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "lofi-playful-tech-02-lofi-hip-hop-beat",
+      "title": "LoFi Hip Hop Beat",
+      "artist": "b1l2m3",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/b1l2m3/sounds/700098",
+      "download_url": "https://cdn.freesound.org/previews/700/700098_8913677-hq.mp3",
+      "licence": "cc0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution_required": false,
+      "attribution": "\"LoFi Hip Hop Beat\" by b1l2m3 is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 3,
+      "mood": [
+        "playful",
+        "deadpan",
+        "lo-fi"
+      ],
+      "genre": "lofi hip hop",
+      "archetype": [
+        "lofi-playful-tech"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 74.8,
+      "file_path": "tracks/lofi-playful-tech-02-lofi-hip-hop-beat.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'lofi hip hop'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "lofi-playful-tech-03-sappheiros-perspective-lofi-hip-hop",
+      "title": "Sappheiros - Perspective (Lofi Hip Hop)",
+      "artist": "Sappheiros",
+      "source": "wikimedia_audio",
+      "source_url": "https://commons.wikimedia.org/w/index.php?curid=152438881",
+      "download_url": "https://upload.wikimedia.org/wikipedia/commons/0/09/Sappheiros_-_Perspective_%28Lofi_Hip_Hop%29.ogg",
+      "licence": "by 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+      "attribution_required": true,
+      "attribution": "\"Sappheiros - Perspective (Lofi Hip Hop)\" by Sappheiros is licensed under CC BY 3.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/3.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 3,
+      "mood": [
+        "playful",
+        "deadpan",
+        "lo-fi"
+      ],
+      "genre": "lofi hip hop",
+      "archetype": [
+        "lofi-playful-tech"
+      ],
+      "hook_at_seconds": null,
+      "loopable": false,
+      "has_vocals": false,
+      "duration_seconds": 137.3,
+      "file_path": "tracks/lofi-playful-tech-03-sappheiros-perspective-lofi-hip-hop.ogg",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'lofi hip hop'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "quirky-indie-food-01-hip-hop-sample-3",
+      "title": "Hip-Hop Sample 3",
+      "artist": "Cloud-10",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/Cloud-10/sounds/536250",
+      "download_url": "https://cdn.freesound.org/previews/536/536250_10403690-hq.mp3",
+      "licence": "cc0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution_required": false,
+      "attribution": "\"Hip-Hop Sample 3\" by Cloud-10 is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 4,
+      "mood": [
+        "funky",
+        "quirky",
+        "bright"
+      ],
+      "genre": "funky bass",
+      "archetype": [
+        "quirky-indie-food"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 79.7,
+      "file_path": "tracks/quirky-indie-food-01-hip-hop-sample-3.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'funky bass'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "quirky-indie-food-02-arcade-aroma",
+      "title": "Arcade Aroma",
+      "artist": "Touda",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/Touda/sounds/614130",
+      "download_url": "https://cdn.freesound.org/previews/614/614130_5848783-hq.mp3",
+      "licence": "cc0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution_required": false,
+      "attribution": "\"Arcade Aroma\" by Touda is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 4,
+      "mood": [
+        "funky",
+        "quirky",
+        "bright"
+      ],
+      "genre": "funky bass",
+      "archetype": [
+        "quirky-indie-food"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 72.3,
+      "file_path": "tracks/quirky-indie-food-02-arcade-aroma.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'funky bass'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "quirky-indie-food-03-future-disco",
+      "title": "Future Disco",
+      "artist": "teejay537",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/teejay537/sounds/801872",
+      "download_url": "https://cdn.freesound.org/previews/801/801872_8712326-hq.mp3",
+      "licence": "cc0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution_required": false,
+      "attribution": "\"Future Disco\" by teejay537 is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 4,
+      "mood": [
+        "funky",
+        "quirky",
+        "bright"
+      ],
+      "genre": "upbeat funk",
+      "archetype": [
+        "quirky-indie-food"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 48.8,
+      "file_path": "tracks/quirky-indie-food-03-future-disco.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'upbeat funk'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "warm-calm-saas-01-calm-piano-melody-last-hope",
+      "title": "Calm Piano Melody - Last hope",
+      "artist": "Robbnix",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/Robbnix/sounds/721570",
+      "download_url": "https://cdn.freesound.org/previews/721/721570_13091475-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"Calm Piano Melody - Last hope\" by Robbnix is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 2,
+      "mood": [
+        "warm",
+        "calm",
+        "reassuring"
+      ],
+      "genre": "calm piano",
+      "archetype": [
+        "warm-calm-saas"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 84.0,
+      "file_path": "tracks/warm-calm-saas-01-calm-piano-melody-last-hope.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'calm piano'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "warm-calm-saas-02-etude-mp3",
+      "title": "Etude.mp3",
+      "artist": "TheWorkingBamboo",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/TheWorkingBamboo/sounds/132546",
+      "download_url": "https://cdn.freesound.org/previews/132/132546_1878455-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"Etude.mp3\" by TheWorkingBamboo is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 2,
+      "mood": [
+        "warm",
+        "calm",
+        "reassuring"
+      ],
+      "genre": "calm piano",
+      "archetype": [
+        "warm-calm-saas"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 106.0,
+      "file_path": "tracks/warm-calm-saas-02-etude-mp3.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'calm piano'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "warm-calm-saas-03-soft-piano-loop-2",
+      "title": "Soft Piano Loop #2",
+      "artist": "ispeakwaves",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/ispeakwaves/sounds/384935",
+      "download_url": "https://cdn.freesound.org/previews/384/384935_7190944-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"Soft Piano Loop #2\" by ispeakwaves is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 2,
+      "mood": [
+        "warm",
+        "calm",
+        "reassuring"
+      ],
+      "genre": "calm piano",
+      "archetype": [
+        "warm-calm-saas"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 48.0,
+      "file_path": "tracks/warm-calm-saas-03-soft-piano-loop-2.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'calm piano'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "luxury-minimal-01-drift-minimal",
+      "title": "Drift - Minimal",
+      "artist": "PodcastAC",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/PodcastAC/sounds/822509",
+      "download_url": "https://cdn.freesound.org/previews/822/822509_12677269-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"Drift - Minimal\" by PodcastAC is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 1,
+      "mood": [
+        "minimal",
+        "luxurious",
+        "spacious"
+      ],
+      "genre": "minimal piano ambient",
+      "archetype": [
+        "luxury-minimal"
+      ],
+      "hook_at_seconds": null,
+      "loopable": false,
+      "has_vocals": false,
+      "duration_seconds": 160.0,
+      "file_path": "tracks/luxury-minimal-01-drift-minimal.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'minimal piano ambient'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "luxury-minimal-02-brylie-christopher-oxley-distant-windchimes-03-fla",
+      "title": "Brylie Christopher Oxley - Distant Windchimes - 03.flac",
+      "artist": "brylie",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/brylie/sounds/518383",
+      "download_url": "https://cdn.freesound.org/previews/518/518383_4392424-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"Brylie Christopher Oxley - Distant Windchimes - 03.flac\" by brylie is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 1,
+      "mood": [
+        "minimal",
+        "luxurious",
+        "spacious"
+      ],
+      "genre": "minimal piano ambient",
+      "archetype": [
+        "luxury-minimal"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 65.0,
+      "file_path": "tracks/luxury-minimal-02-brylie-christopher-oxley-distant-windchimes-03-fla.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'minimal piano ambient'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "luxury-minimal-03-brylie-christopher-oxley-distant-windchimes-06-fla",
+      "title": "Brylie Christopher Oxley - Distant Windchimes - 06.flac",
+      "artist": "brylie",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/brylie/sounds/518388",
+      "download_url": "https://cdn.freesound.org/previews/518/518388_4392424-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"Brylie Christopher Oxley - Distant Windchimes - 06.flac\" by brylie is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 1,
+      "mood": [
+        "minimal",
+        "luxurious",
+        "spacious"
+      ],
+      "genre": "minimal piano ambient",
+      "archetype": [
+        "luxury-minimal"
+      ],
+      "hook_at_seconds": null,
+      "loopable": false,
+      "has_vocals": false,
+      "duration_seconds": 177.5,
+      "file_path": "tracks/luxury-minimal-03-brylie-christopher-oxley-distant-windchimes-06-fla.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'minimal piano ambient'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "street-hype-01-ominous-trap-beat",
+      "title": "Ominous Trap Beat",
+      "artist": "mabdog",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/mabdog/sounds/447304",
+      "download_url": "https://cdn.freesound.org/previews/447/447304_423602-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"Ominous Trap Beat\" by mabdog is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 5,
+      "mood": [
+        "hype",
+        "urban",
+        "bold"
+      ],
+      "genre": "trap beat",
+      "archetype": [
+        "street-hype"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 53.3,
+      "file_path": "tracks/street-hype-01-ominous-trap-beat.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'trap beat'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "street-hype-02-free-hard-trap-beat",
+      "title": "(FREE) Hard trap beat",
+      "artist": "3M4",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/3M4/sounds/538963",
+      "download_url": "https://cdn.freesound.org/previews/538/538963_9137265-hq.mp3",
+      "licence": "by 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+      "attribution_required": true,
+      "attribution": "\"(FREE) Hard trap beat\" by 3M4 is licensed under CC BY 3.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/3.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 5,
+      "mood": [
+        "hype",
+        "urban",
+        "bold"
+      ],
+      "genre": "trap beat",
+      "archetype": [
+        "street-hype"
+      ],
+      "hook_at_seconds": null,
+      "loopable": false,
+      "has_vocals": false,
+      "duration_seconds": 164.4,
+      "file_path": "tracks/street-hype-02-free-hard-trap-beat.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'trap beat'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "street-hype-03-my-way-hard-trap-beat",
+      "title": "My Way (Hard Trap Beat)",
+      "artist": "AudioWay",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/AudioWay/sounds/482327",
+      "download_url": "https://cdn.freesound.org/previews/482/482327_9565159-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"My Way (Hard Trap Beat)\" by AudioWay is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 5,
+      "mood": [
+        "hype",
+        "urban",
+        "bold"
+      ],
+      "genre": "trap beat",
+      "archetype": [
+        "street-hype"
+      ],
+      "hook_at_seconds": null,
+      "loopable": false,
+      "has_vocals": false,
+      "duration_seconds": 125.1,
+      "file_path": "tracks/street-hype-03-my-way-hard-trap-beat.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'trap beat'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "calm-wellness-01-ambient-meditation-guitar",
+      "title": "Ambient Meditation Guitar",
+      "artist": "Geoff-Bremner-Audio",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/Geoff-Bremner-Audio/sounds/709174",
+      "download_url": "https://cdn.freesound.org/previews/709/709174_10643461-hq.mp3",
+      "licence": "cc0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution_required": false,
+      "attribution": "\"Ambient Meditation Guitar\" by Geoff-Bremner-Audio is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 1,
+      "mood": [
+        "calm",
+        "ambient",
+        "soft"
+      ],
+      "genre": "ambient meditation",
+      "archetype": [
+        "calm-wellness"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 58.0,
+      "file_path": "tracks/calm-wellness-01-ambient-meditation-guitar.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'ambient meditation'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "calm-wellness-02-stasis-music-for-space",
+      "title": "Stasis (music for space)",
+      "artist": "Drakensson",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/Drakensson/sounds/547029",
+      "download_url": "https://cdn.freesound.org/previews/547/547029_6628165-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"Stasis (music for space)\" by Drakensson is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 1,
+      "mood": [
+        "calm",
+        "ambient",
+        "soft"
+      ],
+      "genre": "ambient meditation",
+      "archetype": [
+        "calm-wellness"
+      ],
+      "hook_at_seconds": null,
+      "loopable": false,
+      "has_vocals": false,
+      "duration_seconds": 181.2,
+      "file_path": "tracks/calm-wellness-02-stasis-music-for-space.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'ambient meditation'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "calm-wellness-03-we-listen-melody-wav",
+      "title": "We Listen - melody.wav",
+      "artist": "thatjeffcarter",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/thatjeffcarter/sounds/141865",
+      "download_url": "https://cdn.freesound.org/previews/141/141865_1306869-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"We Listen - melody.wav\" by thatjeffcarter is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 1,
+      "mood": [
+        "calm",
+        "ambient",
+        "soft"
+      ],
+      "genre": "ambient meditation",
+      "archetype": [
+        "calm-wellness"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 93.0,
+      "file_path": "tracks/calm-wellness-03-we-listen-melody-wav.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'ambient meditation'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "bold-launch-01-epic-heroic-orchestral-dramatic-mp3",
+      "title": "Epic_Heroic_Orchestral_Dramatic.mp3",
+      "artist": "SoundFlakes",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/SoundFlakes/sounds/423499",
+      "download_url": "https://cdn.freesound.org/previews/423/423499_6596968-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"Epic_Heroic_Orchestral_Dramatic.mp3\" by SoundFlakes is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 5,
+      "mood": [
+        "bold",
+        "cinematic",
+        "launch"
+      ],
+      "genre": "epic cinematic trailer",
+      "archetype": [
+        "bold-launch"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 87.6,
+      "file_path": "tracks/bold-launch-01-epic-heroic-orchestral-dramatic-mp3.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'epic cinematic trailer'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "bold-launch-02-epic-symphonic-dubstep-mp3",
+      "title": "Epic Symphonic Dubstep.mp3",
+      "artist": "SoundFlakes",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/SoundFlakes/sounds/523339",
+      "download_url": "https://cdn.freesound.org/previews/523/523339_6596968-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"Epic Symphonic Dubstep.mp3\" by SoundFlakes is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 5,
+      "mood": [
+        "bold",
+        "cinematic",
+        "launch"
+      ],
+      "genre": "epic cinematic trailer",
+      "archetype": [
+        "bold-launch"
+      ],
+      "hook_at_seconds": null,
+      "loopable": false,
+      "has_vocals": false,
+      "duration_seconds": 121.4,
+      "file_path": "tracks/bold-launch-02-epic-symphonic-dubstep-mp3.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'epic cinematic trailer'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    },
+    {
+      "id": "bold-launch-03-the-labyrinth-of-spider-wav",
+      "title": "The Labyrinth of Spider.wav",
+      "artist": "DneproMan",
+      "source": "freesound",
+      "source_url": "https://freesound.org/people/DneproMan/sounds/234343",
+      "download_url": "https://cdn.freesound.org/previews/234/234343_3768893-hq.mp3",
+      "licence": "by 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_required": true,
+      "attribution": "\"The Labyrinth of Spider.wav\" by DneproMan is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "bpm": null,
+      "bpm_source": "unmeasured \u2014 verify by ear before final cut",
+      "energy": 5,
+      "mood": [
+        "bold",
+        "cinematic",
+        "launch"
+      ],
+      "genre": "epic cinematic trailer",
+      "archetype": [
+        "bold-launch"
+      ],
+      "hook_at_seconds": null,
+      "loopable": true,
+      "has_vocals": false,
+      "duration_seconds": 68.3,
+      "file_path": "tracks/bold-launch-03-the-labyrinth-of-spider-wav.mp3",
+      "content_id_risk": "low \u2014 CC0/CC BY, not a commercial label track",
+      "notes": "Found via Openverse search 'epic cinematic trailer'. Instrumental assumed from title/tags \u2014 listen before use in a brand video."
+    }
+  ],
+  "archetypes": {
+    "anthemic-sport": {
+      "energy": 5,
+      "moods": [
+        "anthemic",
+        "driving",
+        "determined"
+      ],
+      "track_ids": [
+        "anthemic-sport-01-epic-orchestra-loop-wav",
+        "anthemic-sport-02-adventure-fantasy-theme",
+        "anthemic-sport-03-dramatic-increasing"
+      ]
+    },
+    "lofi-playful-tech": {
+      "energy": 3,
+      "moods": [
+        "playful",
+        "deadpan",
+        "lo-fi"
+      ],
+      "track_ids": [
+        "lofi-playful-tech-01-raspberrymusic-lofi-hip-hop-upbeat",
+        "lofi-playful-tech-02-lofi-hip-hop-beat",
+        "lofi-playful-tech-03-sappheiros-perspective-lofi-hip-hop"
+      ]
+    },
+    "quirky-indie-food": {
+      "energy": 4,
+      "moods": [
+        "funky",
+        "quirky",
+        "bright"
+      ],
+      "track_ids": [
+        "quirky-indie-food-01-hip-hop-sample-3",
+        "quirky-indie-food-02-arcade-aroma",
+        "quirky-indie-food-03-future-disco"
+      ]
+    },
+    "warm-calm-saas": {
+      "energy": 2,
+      "moods": [
+        "warm",
+        "calm",
+        "reassuring"
+      ],
+      "track_ids": [
+        "warm-calm-saas-01-calm-piano-melody-last-hope",
+        "warm-calm-saas-02-etude-mp3",
+        "warm-calm-saas-03-soft-piano-loop-2"
+      ]
+    },
+    "luxury-minimal": {
+      "energy": 1,
+      "moods": [
+        "minimal",
+        "luxurious",
+        "spacious"
+      ],
+      "track_ids": [
+        "luxury-minimal-01-drift-minimal",
+        "luxury-minimal-02-brylie-christopher-oxley-distant-windchimes-03-fla",
+        "luxury-minimal-03-brylie-christopher-oxley-distant-windchimes-06-fla"
+      ]
+    },
+    "street-hype": {
+      "energy": 5,
+      "moods": [
+        "hype",
+        "urban",
+        "bold"
+      ],
+      "track_ids": [
+        "street-hype-01-ominous-trap-beat",
+        "street-hype-02-free-hard-trap-beat",
+        "street-hype-03-my-way-hard-trap-beat"
+      ]
+    },
+    "calm-wellness": {
+      "energy": 1,
+      "moods": [
+        "calm",
+        "ambient",
+        "soft"
+      ],
+      "track_ids": [
+        "calm-wellness-01-ambient-meditation-guitar",
+        "calm-wellness-02-stasis-music-for-space",
+        "calm-wellness-03-we-listen-melody-wav"
+      ]
+    },
+    "bold-launch": {
+      "energy": 5,
+      "moods": [
+        "bold",
+        "cinematic",
+        "launch"
+      ],
+      "track_ids": [
+        "bold-launch-01-epic-heroic-orchestral-dramatic-mp3",
+        "bold-launch-02-epic-symphonic-dubstep-mp3",
+        "bold-launch-03-the-labyrinth-of-spider-wav"
+      ]
+    }
+  }
+}
