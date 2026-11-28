@@ -289,9 +289,16 @@ def gather(brief: dict, pack: Path, log) -> dict:
         im = Image.open(shot).convert("RGB")
         got["screenshot"] = "site.png"
         got["site_palette"] = palette(im.crop((0, 0, im.width, min(im.height, 1600))), 6)
-    got["text"] = page_text(dom)
+    got["text"] = page_text(dom) + got["text"]
     got["fonts"] = page_fonts(dom, brief["url"]) if dom else []
     urls = image_urls(dom, brief["url"]) if dom else []
+    for extra in brief.get("more_urls", [])[:3]:   # other pages the brief or the team's notes point at (a venue, a partner)
+        try:
+            more = dump_dom(extra)
+            urls += [dict(u, hint=f"{u.get('hint', '')} (from {extra})") for u in image_urls(more, extra)[:15]] if more else []
+            got["text"] += "\n\n" + page_text(more or "", 3000)
+        except Exception:
+            pass
     svgs = [u for u in urls if u["url"].split("?")[0].lower().endswith(".svg")]
     with ThreadPoolExecutor(12) as pool:
         fetched = [c for c in pool.map(lambda iu: _fetch_image(iu[1], cand_dir, iu[0]), enumerate(urls, 1)) if c]
@@ -564,7 +571,10 @@ def research(brief: dict, log, deadline, pack: Path | None = None, repo_root: Pa
     if pack.exists():
         shutil.rmtree(pack)
     if not brief.get("url"):
-        brief = {**brief, "url": find_url(brief, log, pack)}   # no link given: find the brand's own page, so we have real photos
+        brief = {**brief, "url": find_url(brief, log, pack)}
+    notes = brand_notes(brief, repo_root)
+    brief = {**brief, "more_urls": [u for u in dict.fromkeys(re.findall(r"https?://[^\s)>\]`\"']+", brief["text"] + "\n" + notes))
+                                    if u.rstrip("/.,") != str(brief.get("url") or "").rstrip("/")]}   # no link given: find the brand's own page, so we have real photos
     got = gather(brief, pack, log)
     tiers = ["brief"] + (["brand page"] if got["text"] or got["screenshot"] else [])
     notes = brand_notes(brief, repo_root)
