@@ -146,7 +146,17 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
 .mem { padding: 8px 0; border-top: 1px solid var(--rule); }
 
 /* ---------- timeline ---------- */
-#timeline { border-top: 1px solid var(--rule); background: var(--paper); max-height: 28vh; overflow-y: auto; }
+#tlwrap { border-top: 1px solid var(--rule); background: var(--paper); }
+.tlbar { display: flex; align-items: center; gap: 16px; padding: 0 18px; height: 30px; border-bottom: 1px solid #DEE2DD; }
+#tltoggle { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; height: 100%; }
+#tltoggle .chev { width: 8px; height: 8px; border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s; }
+#tltoggle[aria-expanded="false"] .chev { transform: rotate(-135deg) translate(-2px, -2px); }
+.tlsum { font-size: 13px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tlsum b { color: var(--ink); font-weight: 600; } .tlsum .on { color: #8A6A00; }
+#tlwrap.folded .tlbar { border-bottom: 0; }
+#tlwrap.folded #timeline { display: none; }
+#timeline { max-height: 28vh; overflow-y: auto; }
+@media (prefers-reduced-motion: reduce) { #tltoggle .chev { transition: none; } }
 .tl { display: grid; grid-template-columns: 170px minmax(0, 1fr); }
 .tl .lab { padding: 3px 10px 3px 18px; border-bottom: 1px solid #DEE2DD; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
 .tl .lab b { font-weight: 600; } .tl .lab .on { color: #8A6A00; } .tl .lab .dim { color: var(--soft); }
@@ -178,8 +188,10 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
 .vline.now span { background: var(--bulb); color: var(--ink); }
 
 @media (max-width: 1100px) {
-  body { overflow: auto; grid-template-rows: auto auto auto; }
-  main { grid-template-columns: 1fr; }
+  html, body { height: auto; }
+  body { overflow: visible; display: block; }
+  main { grid-template-columns: minmax(0, 1fr); min-height: auto; }
+  #tlwrap { position: sticky; bottom: 0; z-index: 5; }
   #treebox { height: 70vh; } #insp { border-left: 0; border-top: 1px solid var(--rule); } .body { max-height: 70vh; }
   header { flex-wrap: wrap; } .clock .t { font-size: 30px; }
   #timeline { max-height: none; overflow-x: auto; } .tl { min-width: 760px; }
@@ -203,7 +215,10 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
     <div class="tabsw"><div class="tabs" id="tabs" role="tablist"></div><div class="body" id="body"></div></div>
   </section>
 </main>
-<section id="timeline" aria-label="Timeline"></section>
+<section id="tlwrap" aria-label="Timeline">
+  <div class="tlbar"><button id="tltoggle" aria-expanded="true" aria-controls="timeline"><span class="chev" aria-hidden="true"></span>Timeline</button><span class="tlsum" id="tlsum"></span></div>
+  <div id="timeline"></div>
+</section>
 
 <script>
 "use strict";
@@ -220,6 +235,12 @@ const score = (x) => (x == null ? "" : (Math.round(x * 10) / 10).toFixed(1));
 const ui = { run: null, runs: [], st: null, fetched: 0, cut: null, node: null, follow: true, tab: "Verdict", compare: false, sound: false,
              log: { path: null, items: [] }, code: { path: null, text: "" } };
 const last = {};
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+function setFolded(f) {
+  $("tlwrap").classList.toggle("folded", f); $("tltoggle").setAttribute("aria-expanded", String(!f));
+  $("tltoggle").title = f ? "Show the timeline (T)" : "Hide the timeline (T)"; store.set("lb.timelineFolded", f ? "1" : "0");
+  last.tree = null; if (ui.st) renderTree();
+}
 function put(el, html) { if (last[el.id] !== html) { last[el.id] = html; el.innerHTML = html; return true; } return false; }
 async function getJSON(u) { const r = await fetch(u, { cache: "no-store" }); return r.json(); }
 
@@ -516,7 +537,12 @@ function renderTimeline() {
     h += `<div class="lab"><b>Agent ${w.index}</b> <span class="${w.finished ? "dim" : "on"}">${esc(w.finished ? (w.best != null ? "best " + score(w.best) : "done") : w.state)}</span></div><div class="track">${grid}${clips}${dl}</div>`;
   }
   put($("timeline"), h + `</div>`);
+  renderTlSum();
   moveNow();
+}
+function renderTlSum() {
+  const st = ui.st; if (!st) return;
+  put($("tlsum"), st.workers.map((w) => `<b>Agent ${w.index}</b> <span class="${w.finished ? "" : "on"}">${esc(w.finished ? (w.best != null ? "best " + score(w.best) : "done") : w.state)}</span>`).join(", "));
 }
 function moveNow() {
   document.querySelectorAll("#timeline .vline.now").forEach((n) => n.remove());
@@ -557,7 +583,13 @@ document.addEventListener("mouseover", (e) => {
   const img = t.querySelector("img"); if (img) img.style.display = "none"; t.prepend(v); v.play().catch(() => {});
   t.addEventListener("mouseleave", () => { v.remove(); if (img) img.style.display = ""; if (last.treeStale) renderTree(); }, { once: true });
 });
-document.addEventListener("keydown", (e) => { if (e.key === " " && ui.st && $("pp")) { e.preventDefault(); $("pp").click(); } });
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === " " && ui.st && $("pp")) { e.preventDefault(); $("pp").click(); }
+  if (e.key === "t" || e.key === "T") setFolded(!$("tlwrap").classList.contains("folded"));
+});
+$("tltoggle").addEventListener("click", () => setFolded(!$("tlwrap").classList.contains("folded")));
+setFolded(store.get("lb.timelineFolded") === "1");
 window.addEventListener("resize", () => { last.tree = null; ui.st && renderTree(); });
 window.addEventListener("hashchange", () => { const id = decodeURIComponent(location.hash.slice(1)); if (id && id !== ui.run) { pick(id); renderRuns(); } });
 const wanted = decodeURIComponent(location.hash.slice(1));

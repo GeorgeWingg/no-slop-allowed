@@ -270,6 +270,8 @@ def worker_state(wdir: Path, t0: float, now: float, attempts: list[dict] | None 
         if ts:
             last_seen = max(last_seen or 0, ts)
         ev = e.get("event")
+        if ev in ("cycle_start", "step_start"):
+            finished = False  # Sakana's dynamic queue hands a finished worker another idea
         if ev == "step_start":
             kind = "idea" if "idea" in str(f.get("step", e.get("phase"))) else "build"
             prev = next((c for c in reversed(clips) if c["kind"] == "idea" and c["idea_dir"]), None)
