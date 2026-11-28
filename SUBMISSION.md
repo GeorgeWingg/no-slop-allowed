@@ -65,7 +65,7 @@ python3 run.py briefs/hidden-02-no-slop-allowed.md --agents "claude:sonnet=2,cla
 python3 run.py briefs/hidden-03-drake.md --agents "claude:sonnet=2,claude:opus=1" --minutes 15
 ```
 
-Videos are uploaded to the hackathon portal, not Git, as the portal asks. The 2-minute deck is `presentation/deck.html`.
+Drake: the uploaded take is a stitch of four of the system's own Drake cuts, made by hand with ffmpeg at the last minute (flagged in `outputs/takes.json`). Videos are uploaded to the hackathon portal, not Git, as the portal asks. The 2-minute deck is `presentation/deck.html`.
 
 ## Notes for judges
 
