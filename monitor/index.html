@@ -213,6 +213,21 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) var(--insp, 480px); 
 .ver.pending { background: transparent; border: 1px dashed #8D9590; color: var(--soft); font-size: 11px; line-height: 1.2; padding: 6px 4px;
   display: flex; align-items: flex-end; }
 .ver.pending.on { border-color: var(--bulb); color: #6B5300; }
+/* something is happening right now */
+.spin { display: inline-block; width: 11px; height: 11px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: spin .8s linear infinite; vertical-align: -1px; margin-right: 5px; flex: 0 0 auto; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+.ver.pending.on .spin { display: block; margin: 0 0 6px; }
+/* one version's way through: written, rendered, judged */
+.prog { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; text-align: left; min-width: 230px; }
+.prog li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; }
+.prog li .num { font-family: var(--num); font-size: 14px; }
+.prog li.wait { opacity: .45; }
+.prog li .ok { width: 10px; height: 10px; border-radius: 50%; background: currentColor; margin-left: 2px; }
+.prog li .no { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid currentColor; margin-left: 2px; }
+.player .prog { color: #E6E9E6; } .player .prog li.now { color: var(--bulb); }
+.body .prog { margin: 6px 0 12px; } .body .prog li.now { color: #6B5300; }
 
 /* inspector */
 #insp { background: var(--paper); border-left: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 0 auto auto minmax(260px, 1fr);
@@ -612,7 +627,7 @@ function renderClock() {
   const dead = (st.team || []).filter((t) => t.error);  // loops of the team that crashed before their agents started
   if (dead.length && st.status !== "done") { sub = `${dead.map((t) => MODEL_NAME[t.model ? `${t.agent}:${t.model}` : t.agent] || t.agent).join(" and ")} failed to start. ${sub}`; }
   $("clock").className = "clock" + (over && st.status === "running" ? " over" : "");
-  put($("clock"), `<div class="status">${esc(line)}<small>${esc(sub)}</small></div><div title="${limit ? `This run's time limit is ${mmss(limit)}. When it runs out the agents stop and the best cut so far is used.` : ""}"><span class="t">${big}</span>${of ? ` <span class="of">${of}</span>` : ""}</div>`);
+  put($("clock"), `<div class="status">${st.status === "running" && !ui.lost ? `<i class="spin"></i>` : ""}${esc(line)}<small>${esc(sub)}</small></div><div title="${limit ? `This run's time limit is ${mmss(limit)}. When it runs out the agents stop and the best cut so far is used.` : ""}"><span class="t">${big}</span>${of ? ` <span class="of">${of}</span>` : ""}</div>`);
 }
 
 // ---------- new run ----------
@@ -685,7 +700,7 @@ function renderCx() {
     const sp = t.spec, live = i === lastPlanner && !cx.busy;
     const blocks = sp.blocks || [{ type: "text", text: sp.summary || "" }, { type: "spec" }, { type: "start" }];
     return `<div class="cx-msg planner">${blocks.map((b) => blockHtml(b, sp, live)).join("")}</div>`;
-  }).join("") + (cx.busy ? `<div class="cx-msg planner"><p class="thinking">${cx.busy === "start" ? "Writing the brief and starting the run" : "Thinking"}</p></div>` : ""));
+  }).join("") + (cx.busy ? `<div class="cx-msg planner"><p class="soft"><i class="spin"></i>${cx.busy === "start" ? "Writing the brief and starting the run" : "Thinking"}</p></div>` : ""));
   put($("cxrefs"), cx.refs.map((r, i) => `<span class="chipx ${r.path ? "" : "up"}">${esc(r.name)}${r.path ? "" : ", uploading"}<button type="button" data-unref="${i}" aria-label="Remove ${esc(r.name)}">×</button></span>`).join(""));
   $("teambtn").innerHTML = `${teamSize() ? esc(teamWords()) : "No agents"}<i class="chev" aria-hidden="true"></i>`;
   if (!$("teampop").hidden) renderTeamPop();
@@ -860,7 +875,7 @@ function renderTree() {
       const w = n.w, live = !w.finished && !w.stalled && st.status === "running";
       const lastLine = live && w.live.length ? w.live[w.live.length - 1] : null;
       html += `<div class="node worker ${ui.node === n.id ? "sel" : ""}" style="${style}"><button class="pick" data-node="${n.id}" aria-label="Agent ${w.index}"></button>
-        <div class="head"><b>Agent ${w.index}${who(w) ? ` <span class="who">${esc(who(w))}</span>` : ""}</b><span class="t2">${esc(live ? nice(w.state) : w.finished ? "Done" : nice(w.state))}</span></div>
+        <div class="head"><b>Agent ${w.index}${who(w) ? ` <span class="who">${esc(who(w))}</span>` : ""}</b><span class="t2">${live ? `<i class="spin"></i>` : ""}${esc(live ? nice(w.state) : w.finished ? "Done" : nice(w.state))}</span></div>
         <div class="t2">${esc(w.seed ? `${nice((w.seed.format || {}).id)}. ${w.seed.constraint}` : "")}</div></div>`;
     } else if (n.kind === "ghost") {
       const w = n.w, l = w.live[w.live.length - 1];
@@ -871,11 +886,11 @@ function renderTree() {
       const winner = vers.some((v) => v.id === st.winner);
       const l = active && w.live.length ? w.live[w.live.length - 1] : null;
       let thumbs = vers.map((v) => {
-        if (v.phase !== "judged") return active ? `<span class="ver pending on">v${v.n} ${esc(v.phase)}</span>` : `<span class="ver pending">v${v.n} never rendered</span>`;
+        if (v.phase !== "judged") return active ? `<span class="ver pending on"><i class="spin"></i>v${v.n} ${esc(v.phase)}</span>` : `<span class="ver pending">v${v.n} never rendered</span>`;
         const img = v.frames && v.frames.length ? `<img src="${file(v.frames[Math.min(3, v.frames.length - 1)])}" alt="" loading="lazy">` : "";
         return `<button class="ver ${v.correct ? "" : "fail"} ${v.id === ui.cut ? "sel" : ""}" data-cut="${esc(v.id)}" ${v.video ? `data-video="${esc(v.video)}"` : ""} aria-label="Version ${v.n}, ${v.correct ? score(v.score) : "failed"}">${img}<span class="lab"><span>v${v.n}</span>${v.correct ? score(v.score) : "fail"}</span></button>`;
       }).join("");
-      if (active && !vers.some((v) => v.phase !== "judged")) thumbs += `<span class="ver pending on">v${vers.length + 1} writing</span>`;
+      if (active && !vers.some((v) => v.phase !== "judged")) thumbs += `<span class="ver pending on"><i class="spin"></i>v${vers.length + 1} writing</span>`;
       html += `<div class="node ${active ? "live" : ""} ${winner ? "winner" : ""} ${ui.node === n.id ? "sel" : ""}" style="${style}"><button class="pick" data-node="${n.id}" aria-label="${esc(idea.title)}"></button>
         <div class="head"><span class="t1">${esc(idea.title)}</span>${b && b.score != null && b.correct ? `<span class="best">${score(b.score)}</span>` : ""}</div>
         <div class="t2">${winner ? `<span class="tag">${st.winner_chosen ? "Final cut" : "Leading"}</span> ` : ""}${active ? "" : idea.best_updated ? "Became this agent's best" : vers.length ? "Did not beat the agent's best" : "No cut made"}</div>
@@ -997,12 +1012,12 @@ function selectedWorker() {
 function renderPlayer() {
   const st = ui.st, c = cutById(ui.cut);
   const list = c ? (ui.compare ? versionsOf(c.worker, c.idea).filter((v) => v.video) : [c]) : [];
-  const key = (list.length ? list : c ? [c] : []).map((v) => `${v.id}|${v.video || v.phase}`).join(",") || "none:" + ui.node + ":" + st.cuts.length;
+  const key = (list.length ? list : c ? [c] : []).map((v) => `${v.id}|${v.video || v.phase}|${v.eval_start}|${v.judge_start}`).join(",") || "none:" + ui.node + ":" + st.cuts.length;
   if (last.playerKey !== key) {
     last.playerKey = key;
     const w = selectedWorker();
     $("player").innerHTML = list.length && c.video ? list.map((v) => `<figure data-cut="${esc(v.id)}"><video src="${file(v.video)}" loop playsinline autoplay muted preload="auto" ${v.frames[0] ? `poster="${file(v.frames[0])}"` : ""}></video>${list.length > 1 ? `<figcaption><span>v${v.n}</span><span>${v.correct ? score(v.score) : "fail"}</span></figcaption>` : ""}</figure>`).join("")
-      : `<div class="empty">${c ? `Version ${c.n} is ${esc(c.phase)}. It plays here once rendered.` : w ? (st.cuts.some((x) => x.worker === w.index && x.video) ? `Pick one of agent ${w.index}'s versions in the tree to play it.` : `Agent ${w.index} has no cut yet. Its work is in the Agent tab below.`) : st.cuts.length ? "Pick a version in the tree to play it." : "Nothing rendered yet. Each agent writes an idea, then builds, renders and judges it."}</div>`;
+      : `<div class="empty">${c ? `<div style="margin-bottom:12px">Version ${c.n} of ${esc(c.idea_title)}</div>${progHtml(c)}` : w ? (st.cuts.some((x) => x.worker === w.index && x.video) ? `Pick one of agent ${w.index}'s versions in the tree to play it.` : `Agent ${w.index} has no cut yet. Its work is in the Agent tab below.`) : st.cuts.length ? "Pick a version in the tree to play it." : "Nothing rendered yet. Each agent writes an idea, then builds, renders and judges it."}</div>`;
     $("player").querySelectorAll("video").forEach((v) => v.play().catch(() => {}));
   }
   $("player").querySelectorAll("figure").forEach((f) => { const v = f.querySelector("video"); v.muted = !(ui.sound && f.dataset.cut === ui.cut); });
@@ -1043,6 +1058,16 @@ $("notein").addEventListener("blur", () => { if (!$("notein").value.trim()) { ui
 $("notein").addEventListener("input", noteUi);
 $("notein").addEventListener("keydown", (e) => { if (e.key === "Escape") { $("notein").value = ""; $("notein").blur(); } });
 $("addnote").addEventListener("submit", (e) => { e.preventDefault(); addNote(); });
+function progHtml(c) {
+  const steps = [["Writing the program", c.started, c.eval_start], ["Rendering", c.eval_start, c.judge_start], ["Judging", c.judge_start, c.eval_end]];
+  const live = ui.st && ui.st.status === "running";
+  return `<ol class="prog">` + steps.map(([name, a, b], i) => {
+    const done = b != null, now = !done && a != null && (i === 0 || steps[i - 1][2] != null);
+    const mark = done ? `<i class="ok"></i>` : now && live ? `<i class="spin"></i>` : `<i class="no"></i>`;
+    const time = done && a != null ? mmss(b - a) : now && live ? `<span data-since="${a}">${mmss(elapsedNow() - a)}</span>` : "";
+    return `<li class="${done ? "done" : now ? "now" : "wait"}">${mark}<span>${name}</span><span class="num">${time}</span></li>`;
+  }).join("") + `</ol>`;
+}
 function momentsOf(c) {  // the judge's notes pinned to seconds in the cut, plus where a cold viewer would scroll away
   const j = c.judge || {}, out = [...(j.moments || [])].sort((a, b) => a.t - b.t).map((m, i) => ({ ...m, n: i + 1, heard: HEARD_NOTE.test(m.note || ""), note: String(m.note || "").replace(HEARD_NOTE, "") }));
   const sa = String((j.cold_viewer || {}).scroll_away_at || ""), m = sa.match(/(\d+(?:\.\d+)?)\s*s/i);
@@ -1089,6 +1114,7 @@ function tick() {
     }
   }
   noteUi();
+  if (ui.st && ui.st.status === "running") document.querySelectorAll("[data-since]").forEach((el) => { const t = mmss(elapsedNow() - Number(el.dataset.since)); if (el.textContent !== t) el.textContent = t; });
   const pp = $("pp"); if (pp && v) { const t = v.paused ? "Play" : "Pause"; if (pp.textContent !== t) pp.textContent = t; }
   if (ui.st && ui.st.status === "running") { renderClock(); moveNow(); }
   requestAnimationFrame(tick);
@@ -1114,7 +1140,7 @@ function renderTabs() {
       if (i.kind !== "tool") return `<div class="say">${ts}${esc(i.text)}</div>`;
       const running = !i.done && live, dur = i.done ? `${Math.max(0, Math.round(i.done - i.ts))}s` : running ? "now" : "";
       const label = (KIND[i.what] || nice(i.what || i.tool)) + (i.v && ["code", "render", "judge"].includes(i.what) ? " v" + i.v : "");
-      return `<div class="row ${i.error ? "err" : ""}">${ts}<span class="what k-${esc(i.what || "look")}" title="${esc(i.tool)}">${esc(label)}</span><span class="tx" title="${esc(i.text)}">${esc(i.text)}</span><span class="dur ${running ? "on" : ""}">${i.error ? "failed" : dur}</span></div>`;
+      return `<div class="row ${i.error ? "err" : ""}">${ts}<span class="what k-${esc(i.what || "look")}" title="${esc(i.tool)}">${esc(label)}</span><span class="tx" title="${esc(i.text)}">${esc(i.text)}</span><span class="dur ${running ? "on" : ""}">${i.error ? "failed" : running ? `<i class="spin"></i>` : dur}</span></div>`;
     }).join("") + `</div>` : `<p>${w ? `Agent ${w.index} has not started writing a log yet.` : "Pick an agent or an idea in the tree."}</p>`;
   } else if (ui.tab === "Code") {
     if (c && c.source && (ui.code.path !== c.source || (c.phase !== "judged" && Date.now() - (ui.code.at || 0) > 5000))) loadCode(c.source);
@@ -1142,7 +1168,7 @@ function yoursHtml(notes, named) {
     return `<div class="moment mine" data-cut="${esc(n.cut || "")}" data-seek="${n.t ?? 0}" ${named ? "data-goto" : ""}><b>${n.t != null ? n.t.toFixed(1) + "s" : ""}</b><span>${esc(n.text)}${named && c ? `<small style="display:block;color:var(--soft)">${esc(c.idea_title)}, agent ${c.worker}, version ${c.n}</small>` : ""}</span><button class="del" data-delnote="${esc(n.id)}" aria-label="Delete this note" title="Delete this note">Delete</button></div>`; }).join("");
 }
 function verdictHtml(st, c) {
-  if (c.phase !== "judged") return `<p>Version ${c.n} is ${esc(c.phase)}. The verdict appears as soon as the judge has seen it.</p>` + yoursHtml(notesOf(c), false);
+  if (c.phase !== "judged") return `<p>The verdict appears as soon as the judge has seen version ${c.n}.</p>` + progHtml(c) + yoursHtml(notesOf(c), false);
   const j = c.judge, prev = versionsOf(c.worker, c.idea).filter((v) => v.n < c.n && v.judge).pop();
   let h = `<div class="verdict-top"><span class="big">${c.correct ? score(c.score) : "0"}</span><span class="of">out of 10${prev && c.correct && prev.score != null ? `<br>version ${prev.n} scored ${score(prev.score)}` : ""}</span></div>`;
   if (c.id === st.winner && st.audio) h += `<div class="say"><b>Gemini's sound pass</b>${st.audio.action === "audio_pass_kept" ? "Gemini reworked the sound and it scored higher, so the final video has the new sound." : "Gemini tried a new sound mix. It did not score higher, so the final video keeps this one."}${st.audio.reason ? " " + esc(st.audio.reason) : ""}</div>`;
