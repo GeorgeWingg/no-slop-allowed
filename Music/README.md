@@ -1,119 +1,83 @@
-# Music bank — starter pack
+# Music bank — batch 2 (high-energy EDM)
 
-A drop-in music bank for a brief-to-video system (built for the
-36 Labs × fal Ramen Space hackathon, 28 Nov 2026).
+Batch 2 of the hackathon music bank. Batch 1 was too calm — this one
+is high-energy, EDM-like and social-media friendly, with a distinct
+EDM flavour per brand so the music still works uniquely for each.
 
 **Rule: TikTok Sounds are a trend signal only, never a bank track.**
-TikTok's Commercial Music Library is licensed for TikTok only, and
-there is no official API to download TikTok audio. Instagram is the
-same story: the official Audio API attaches a track to a Reel at
-publish time, it does not give you a file to bake into a video.
-
-This bank is the opposite: real audio files, stored locally, with a
-licence, source URL and attribution line recorded for every track.
+Same as batch 1 — TikTok's Commercial Music Library is licensed for
+TikTok only, and Instagram's official Audio API attaches a track to a
+Reel at publish time instead of giving you a file.
 
 ## What's in here
 
-- `tracks/` — MP3/OGG audio files, 3 per archetype (24 total, 52 MB,
-  38 min 48 s combined; largest single file 4.0 MB, so GitHub's
-  100 MB per-file limit is not an issue)
-- `tracks.json` — metadata for every track + archetype definitions
+- `tracks/` — 24 real audio files, 3 per brand, 47 MB total,
+  34 min 10 s combined. Every filename starts with the brand name,
+  e.g. `Nike-01-big-room-drums-128bpm-e-32-bars-wav.mp3`, so a track
+  is identifiable at a glance.
+- `tracks.json` — metadata for every track
+- `scripts/select.py` — pick a track by brand
+- `scripts/fetch_batch2.py` — re-fetch / extend the batch
 
-## Honest limits — listen before you ship
+## The brands and their EDM flavour
 
-- **19 of 24 tracks are CC BY, not CC0.** Commercial use is allowed,
-  but attribution is required — the exact credit line is in each
-  track's `attribution` field. Copy it into the video description /
-  credits and log it in `traces.json`. The 5 CC0 tracks need no credit.
-- **BPM is unmeasured (`null`).** It was not invented. Verify tempo
-  by ear before a final cut.
-- **Freesound tracks are HQ previews (128 kbps MP3)**, not studio
-  WAVs. Fine for a hack demo, not for final broadcast — swap in the
-  full file or a fal-generated track for a real release.
-- **Fit was judged from title/tags, not by listening.** A few titles
-  are odd for their archetype (e.g. "The Labyrinth of Spider" under
-  bold-launch, windchimes under luxury-minimal). Listen to the top 3
-  for your archetype and re-tag any that don't fit — that's a 2-minute
-  job, and better than trusting my search terms.
-- `has_vocals` is `false` by design, but again: listen first.
-- `scripts/select.py` — pick a track for a brief/archetype
-- `scripts/fetch_openverse.py` — re-fetch / extend the bank
-- `scripts/generate_fal.py` — fal generation prompts, one per archetype
-- `sfx/` — empty by design; add CC0 whoosh/pop/click/riser files here
-
-## Archetypes (tag by archetype, not by brand)
-
-| Archetype | For (known) | Energy | Sound |
-|---|---|---|---|
-| anthemic-sport | Nike | 5 | driving drums, rising pulse, big hit on reveal |
-| lofi-playful-tech | Teenage Engineering | 3 | lo-fi hip-hop, chiptune bleeps, tape hiss |
-| quirky-indie-food | Minor Figures | 4 | funky bass, playful percussion |
-| warm-calm-saas | Granola | 2 | warm piano / acoustic guitar, soft pads |
-| luxury-minimal | hidden | 1 | sparse piano, single synth tone, lots of space |
-| street-hype | hidden | 5 | trap / 808, short synth stabs |
-| calm-wellness | hidden | 1 | ambient pads, soft bells, no percussion first |
-| bold-launch | hidden | 5 | punchy electro, riser into a single chord |
-
-A hidden brand maps to an archetype by keyword — it never needs a
-brand-specific track to exist.
+| Brand | Sound | Energy |
+|---|---|---|
+| Nike | big-room / anthemic EDM, driving, 128 BPM feel | 5 |
+| TeenageEngineering | electro / synthwave EDM, playful bleeps | 4 |
+| MinorFigures | funky disco house, groovy bass | 4 |
+| Granola | uplifting melodic house, warm but driving | 4 |
+| LuxuryMinimal | melodic techno, sparse but driving | 4 |
+| StreetHype | trap / bass EDM, hard drop | 5 |
+| UpliftingWellness | tropical / uplifting house, bright | 4 |
+| BoldLaunch | festival big-room EDM, riser into a hit | 5 |
 
 ## Use it
 
 ```bash
-# pick for a known archetype
-python3 scripts/select.py --archetype anthemic-sport --duration 30
-
-# pick from a brief (keyword map in scripts/select.py)
-python3 scripts/select.py --brief "a calm wellness drink" --duration 15
+python3 scripts/select.py --brand Nike --duration 30
+python3 scripts/select.py --brand Granola --duration 15
 ```
 
-The selector prints the pick, 2 alternatives, and an ffmpeg command
-that trims and fades the track to the video length. Duck music under
-voiceover (about -18 dB) and add a 0.3 s whoosh on cuts — in the brand
-films we analysed, sound *is* the edit.
+Prints the pick, 2 alternatives, and an ffmpeg command that trims
+and fades the track to the video length. Many tracks here are loops
+(40–60 s, built to repeat), which suits 15/30 s social cuts — loop
+rather than fade out mid-phrase.
 
 ## Licences — read this
 
-Every track in `tracks.json` is **CC0 (public domain) or CC BY 4.0**,
-sourced via Openverse from Wikimedia Commons audio and Freesound.
+Every track is **CC0 (public domain) or CC BY 4.0**, sourced via
+Openverse from Wikimedia Commons audio and Freesound. This batch is
+much cleaner than batch 1: **18 of 24 are CC0, only 6 need
+attribution.** For the 6 CC BY tracks, the exact credit line is in
+the track's `attribution` field — copy it into the video description
+/ credits and log it in `traces.json`.
 
-- **CC0**: no attribution required, commercial use allowed.
-- **CC BY**: commercial use allowed, **attribution required** — the
-  exact credit line is in the track's `attribution` field. Copy it
-  into the video description / credits, and log it in `traces.json`.
 - Do **not** redistribute the raw audio files standalone, and do not
   register them in Content ID. Use them inside a video only.
 - `bpm` is `null` unless measured — it was not invented. Verify tempo
-  by ear before a final cut, or run a BPM detector over the file.
-- `has_vocals` is `false` by design. Listen before use: a track
-  tagged instrumental from its title/tags should be checked, not
-  assumed, for a brand video.
+  by ear before a final cut.
+- `has_vocals` is `false` by design. Listen before use.
 
-## traces.json — audio fields to log per run
+## Honest limits — listen before you ship
 
-```json
-{"audio": {
-  "track_id": "", "title": "", "source": "", "source_url": "",
-  "licence": "", "attribution_required": false,
-  "bpm": null, "energy": 0, "hook_at_seconds": null,
-  "generated_by": null, "generation_prompt": null,
-  "alternatives_considered": [], "selection_reason": ""
-}}
-```
+Fit was judged from title/tags, not by auditioning. A few tracks
+are loops rather than full songs, and a few titles don't sound like
+their brand on paper — e.g. "Chill Beat" under StreetHype,
+"Overlook (uplifting ambient loop)" under Granola, "Festive Loop"
+under BoldLaunch. Listen to the 3 for your brand and re-tag or drop
+any that don't fit. That's a 2-minute job and better than trusting
+my search terms.
 
-## fal generation — the adaptable layer
+Freesound tracks are HQ previews (128 kbps MP3), fine for a hack
+demo, not studio WAVs. Swap in a full file or a fal-generated track
+for a real release.
 
-Run the bank pick **and** one fal generation in parallel; use the
-generated track only if it fits better or the bank has no good match.
-Prompts are in `scripts/generate_fal.py`. From fal's own guide
-(checked 28 Nov 2026): Lyria 3 Pro $0.08/audio, MiniMax Music 2.6
-$0.15/audio, Eleven Music $0.80/output minute. All instrumental,
-no vocals.
+## How batch 1 and batch 2 fit together
 
-## 20-minute hidden-brief plan
-
-- 0–2 min: brief → archetype (keyword map, no new research)
-- 2–5 min: bank pick top 3 + start one fal generation in parallel
-- 5–8 min: pick one, cut to length, SFX on cuts
-- 8–20 min: render video; if generation fails, fall back to the bank
-  pick — never wait on generation
+- Batch 1 (`Music/` in the repo): calmer, more varied — use when the
+  brief wants restraint, warmth or minimalism.
+- Batch 2 (this folder): high-energy EDM — use when the brief wants
+  social-media energy, a drop, or a hook in the first 2 seconds.
+- At runtime, pick from both batches by energy: brief energy 1–2 →
+  batch 1, energy 4–5 → batch 2.
