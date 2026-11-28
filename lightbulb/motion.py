@@ -102,13 +102,40 @@ def plan(task: dict) -> list[dict]:
     return out[:MAX_CLIPS]
 
 
+def team_footage(task: dict, pack: Path, log) -> list[dict]:
+    """Real footage the team shot for this brand, named in its Brand Info notes as `footage: <path> | <what it shows>`."""
+    import subprocess
+    from .research import brand_notes
+    notes = brand_notes({"name": task.get("product") or "", "text": ""}, REPO)
+    out = []
+    for i, (rel, what) in enumerate(re.findall(r"^footage:\s*(.+?)\s*\|\s*(.+)$", notes, re.M), 1):
+        src = REPO / rel.strip()
+        if not src.is_file():
+            continue
+        name = f"footage_{i}"
+        dest = pack / "clips"
+        dest.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vf", "scale=1080:1920", "-c:v", "libx264", "-preset",
+                        "veryfast", "-crf", "18", "-c:a", "aac", str(dest / f"{name}.mp4")], check=False, stdin=subprocess.DEVNULL)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(dest / f"{name}.mp4"), "-vf",
+                        "fps=5/24,scale=270:480,tile=5x1", "-frames:v", "1", str(dest / f"{name}.jpg")], check=False, stdin=subprocess.DEVNULL)
+        if (dest / f"{name}.mp4").exists():
+            out.append({"name": name, "asset": "(real footage, not a photo)", "action": f"REAL FOOTAGE shot by the team: {what.strip()}",
+                        "shows": "real people, real place, real motion: no generated video", "footage": True})
+            log.emit("tool_call", tool="team_footage", arguments={"file": rel.strip()}, result={"clip": name})
+    return out
+
+
 def start(task: dict, pack: Path, log) -> threading.Thread | None:
     """Kick off the clips and return at once. task['clips'] says what is coming; clips.json says what arrived."""
+    footage = team_footage(task, pack, log)
     actions = plan(task)
-    task["clips"], task["clips_dir"] = actions, str(pack / "clips")
+    task["clips"], task["clips_dir"] = footage + actions, str(pack / "clips")
+    if footage and not actions:
+        return None
     if not actions or not os.environ.get("FAL_KEY"):
         log.emit("note", text="No moving clips: " + ("no FAL_KEY." if actions else "research wrote no hand actions for this product."))
-        task["clips"] = []
+        task["clips"] = footage
         return None
     (pack / "clips").mkdir(parents=True, exist_ok=True)
     tk = _toolkit()

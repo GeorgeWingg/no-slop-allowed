@@ -5,3 +5,6 @@ The ad should carry Ramen Space's own branding next to 36 Labs × fal: its name,
 
 Ramen Space page: https://ramenclub.com/ramen-space/
 Ramen Club: https://ramenclub.com/
+
+## Footage from the day (real, shot at Ramen Space during the hackathon)
+footage: Brand Info/footage/ramen-space-venue.mp4 | 24 s, vertical 1080x1920, filmed in the room at Ramen Space on the day: the venue, the teams building, the atmosphere. Real motion: use it as the base of the ad.
