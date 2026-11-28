@@ -86,3 +86,7 @@ outputs/
 # Lightbulb Labs fork
 .headless/
 results/
+
+# Generated per brief by run.py
+tasks/*
+!tasks/ad_template/

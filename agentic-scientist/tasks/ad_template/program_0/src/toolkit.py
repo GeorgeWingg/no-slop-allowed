@@ -1,0 +1,235 @@
+"""Toolkit for ad programs. Vetted building blocks; extend it freely in your own copy.
+
+Everything on screen that must be exact (text, logos, product interfaces) is drawn here in code.
+Generated stills and video come from fal and are used for pictures of the world, never for text.
+
+  Frames:   canvas(), text(), fit_font(), ease()
+  Audio:    click(), tone(), noise(), place(), save_wav()         (numpy, 44.1 kHz mono)
+  Video:    write_video(frames, wav_path, out_path)               (ffmpeg, 1080x1920, 30 fps)
+  fal:      fal_still(prompt, out_png), fal_animate(png, motion, seconds, out_mp4), video_frames(mp4)
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import subprocess
+import time
+import urllib.request
+import wave
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+W, H, FPS, SR = 1080, 1920, 30, 44100
+
+FONTS = {
+    "helvetica": "/System/Library/Fonts/Helvetica.ttc",
+    "helvetica_neue": "/System/Library/Fonts/HelveticaNeue.ttc",
+    "mono": "/System/Library/Fonts/Menlo.ttc",
+    "din": "/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf",
+    "din_alt": "/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf",
+    "futura": "/System/Library/Fonts/Supplemental/Futura.ttc",
+    "impact": "/System/Library/Fonts/Supplemental/Impact.ttf",
+    "courier": "/System/Library/Fonts/Supplemental/Courier New Bold.ttf",
+}
+
+
+# ---------- frames ----------
+
+def font(name: str = "helvetica", size: int = 96) -> ImageFont.FreeTypeFont:
+    path = FONTS.get(name, name)
+    try:
+        return ImageFont.truetype(path, size)
+    except OSError:
+        return ImageFont.load_default(size)
+
+
+def canvas(color=(0, 0, 0)) -> Image.Image:
+    return Image.new("RGB", (W, H), color)
+
+
+def fit_font(s: str, name: str, max_width: int, start: int = 240) -> ImageFont.FreeTypeFont:
+    """Largest size of the font at which the string fits max_width."""
+    size = start
+    while size > 12:
+        f = font(name, size)
+        if f.getlength(s) <= max_width:
+            return f
+        size -= 4
+    return font(name, 12)
+
+
+def text(img: Image.Image, s: str, xy, f: ImageFont.FreeTypeFont, fill=(255, 255, 255), anchor: str = "mm") -> None:
+    ImageDraw.Draw(img).text(xy, s, font=f, fill=fill, anchor=anchor)
+
+
+def ease(t: float) -> float:
+    """Smooth 0..1 (cubic in-out)."""
+    t = min(1.0, max(0.0, t))
+    return 4 * t * t * t if t < 0.5 else 1 - (-2 * t + 2) ** 3 / 2
+
+
+# ---------- audio ----------
+
+def silence(seconds: float) -> np.ndarray:
+    return np.zeros(int(seconds * SR), dtype=np.float32)
+
+
+def click(freq: float = 1800, decay: float = 0.012, level: float = 0.9) -> np.ndarray:
+    """A short mechanical click: noise burst plus a damped resonance."""
+    n = int(0.08 * SR)
+    t = np.arange(n) / SR
+    rng = np.random.default_rng(7)
+    body = np.sin(2 * np.pi * freq * t) * np.exp(-t / decay)
+    snap = rng.standard_normal(n) * np.exp(-t / (decay / 4))
+    return (level * (0.6 * body + 0.4 * snap)).astype(np.float32)
+
+
+def tone(freq: float, seconds: float, level: float = 0.4, decay: float | None = None) -> np.ndarray:
+    t = np.arange(int(seconds * SR)) / SR
+    env = np.exp(-t / decay) if decay else np.minimum(1, np.minimum(t, seconds - t) / 0.01)
+    return (level * np.sin(2 * np.pi * freq * t) * env).astype(np.float32)
+
+
+def noise(seconds: float, level: float = 0.2, decay: float = 0.05) -> np.ndarray:
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    return (level * np.random.default_rng(3).standard_normal(n) * np.exp(-t / decay)).astype(np.float32)
+
+
+def place(track: np.ndarray, sound: np.ndarray, at_seconds: float) -> None:
+    """Mix a sound into the track at a time, in place."""
+    i = int(at_seconds * SR)
+    j = min(len(track), i + len(sound))
+    if i < len(track):
+        track[i:j] += sound[: j - i]
+
+
+def save_wav(track: np.ndarray, path: str | Path) -> str:
+    pcm = (np.clip(track, -1, 1) * 32767).astype(np.int16)
+    with wave.open(str(path), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(SR)
+        f.writeframes(pcm.tobytes())
+    return str(path)
+
+
+# ---------- video ----------
+
+def write_video(frames, wav_path: str | Path | None, out_path: str | Path) -> str:
+    """frames: an iterable of 1080x1920 RGB PIL images, one per frame at 30 fps."""
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-"]
+    if wav_path:
+        cmd += ["-i", str(wav_path)]
+    cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-preset", "veryfast"]
+    if wav_path:
+        cmd += ["-c:a", "aac", "-b:a", "192k", "-shortest"]
+    cmd += ["-movflags", "+faststart", str(out_path)]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    for frame in frames:
+        if frame.size != (W, H):
+            frame = frame.resize((W, H))
+        proc.stdin.write(frame.convert("RGB").tobytes())
+    proc.stdin.close()
+    if proc.wait() != 0:
+        raise RuntimeError("ffmpeg failed")
+    return str(out_path)
+
+
+def video_frames(mp4_path: str | Path):
+    """Yield the frames of a clip as 1080x1920 PIL images at 30 fps (cropped to fill)."""
+    cmd = ["ffmpeg", "-loglevel", "error", "-i", str(mp4_path), "-vf",
+           f"fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}",
+           "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+    size = W * H * 3
+    while True:
+        buf = proc.stdout.read(size)
+        if len(buf) < size:
+            break
+        yield Image.frombytes("RGB", (W, H), buf)
+    proc.wait()
+
+
+# ---------- fal (needs FAL_KEY; every call is cached and written to the spend ledger) ----------
+
+_HOME = Path(os.environ.get("LIGHTBULB_HOME") or Path.home())  # the evaluator sandbox swaps HOME
+FAL_CACHE = Path(os.environ.get("LIGHTBULB_FAL_CACHE", _HOME / ".cache" / "lightbulb-fal"))
+FAL_LEDGER = Path(os.environ.get("LIGHTBULB_FAL_LEDGER", FAL_CACHE / "ledger.jsonl"))
+STILL_MODEL = os.environ.get("LIGHTBULB_STILL_MODEL", "fal-ai/flux/schnell")
+VIDEO_MODEL = os.environ.get("LIGHTBULB_VIDEO_MODEL", "bytedance/seedance-2.5/flash/image-to-video")
+VIDEO_USD_PER_S = {"480p": 0.1345, "720p": 0.3024}
+
+
+def fal_available() -> bool:
+    return bool(os.environ.get("FAL_KEY"))
+
+
+def _fal(endpoint: str, payload: dict, timeout: float = 300) -> dict:
+    key = os.environ.get("FAL_KEY")
+    if not key:
+        raise RuntimeError("FAL_KEY is not set: draw this shot in code instead, or set the key")
+    headers = {"Authorization": f"Key {key}", "Content-Type": "application/json"}
+
+    def call(url, data=None):
+        req = urllib.request.Request(url, data=json.dumps(data).encode() if data is not None else None, headers=headers)
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return json.loads(resp.read())
+
+    job = call(f"https://queue.fal.run/{endpoint}", payload)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        status = call(job["status_url"])
+        if status.get("status") == "COMPLETED":
+            return call(job["response_url"])
+        time.sleep(2)
+    raise TimeoutError(f"fal {endpoint} did not finish in {timeout}s")
+
+
+def _cached(kind: str, key_parts: dict, suffix: str, make) -> Path:
+    FAL_CACHE.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256(json.dumps(key_parts, sort_keys=True).encode()).hexdigest()[:20]
+    path = FAL_CACHE / f"{kind}-{digest}{suffix}"
+    if not path.exists():
+        t0 = time.monotonic()
+        url, usd = make()
+        urllib.request.urlretrieve(url, path)
+        with FAL_LEDGER.open("a") as f:
+            f.write(json.dumps({"ts": time.time(), "kind": kind, "usd": usd, "seconds": round(time.monotonic() - t0, 1),
+                                "file": str(path), **key_parts}) + "\n")
+    return path
+
+
+def fal_still(prompt: str, out_png: str | Path) -> str:
+    """Generate a 9:16 still. Describe one clear frame: subject, framing, light, look. Never ask for text."""
+    parts = {"model": STILL_MODEL, "prompt": prompt}
+
+    def make():
+        res = _fal(STILL_MODEL, {"prompt": prompt, "image_size": "portrait_16_9", "num_images": 1})
+        return res["images"][0]["url"], 0.01
+
+    src = _cached("still", parts, ".png", make)
+    Image.open(src).convert("RGB").save(out_png)
+    return str(out_png)
+
+
+def fal_animate(png_path: str | Path, motion: str, seconds: int, out_mp4: str | Path, resolution: str = "480p") -> str:
+    """Animate a still with one simple motion. seconds is 4..30. 480p for drafts, 720p for the final."""
+    data = Path(png_path).read_bytes()
+    parts = {"model": VIDEO_MODEL, "image": hashlib.sha256(data).hexdigest(), "motion": motion,
+             "seconds": int(seconds), "resolution": resolution}
+
+    def make():
+        uri = "data:image/png;base64," + base64.b64encode(data).decode()
+        res = _fal(VIDEO_MODEL, {"image_url": uri, "prompt": motion, "duration": str(int(seconds)),
+                                 "resolution": resolution, "generate_audio": True}, timeout=420)
+        return res["video"]["url"], round(VIDEO_USD_PER_S[resolution] * int(seconds), 2)
+
+    src = _cached("video", parts, ".mp4", make)
+    Path(out_mp4).write_bytes(src.read_bytes())
+    return str(out_mp4)

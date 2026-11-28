@@ -1,0 +1,15 @@
+schema_version = 1
+code_root = "src"
+
+[entrypoint]
+path = "program.py"
+language = "python"
+type = "script"
+
+[copy]
+exclude = ["**/__pycache__/**", "**/*.pyc", "**/*.mp4", "**/*.wav", "**/*.png", "**/*.jpg"]
+include = []
+
+[integration]
+kind = "generic"
+notes = "solution(out_dir) renders final.mp4; toolkit.py holds the shared building blocks; task.json is the brief."

@@ -529,6 +529,18 @@ def _evaluation_environment(runtime_dir: Path, runtime_fd: int) -> dict[str, str
         PYTHONDONTWRITEBYTECODE="1",
         PYTHONNOUSERSITE="1",
     )
+    # Lightbulb Labs fork: ad evaluators render with fal and call a model judge, so the named
+    # service credentials and the real home (for CLI logins) are passed through on purpose.
+    passthrough = os.environ.get(
+        "LIGHTBULB_EVAL_ENV", "FAL_KEY,GEMINI_API_KEY,GOOGLE_API_KEY,ANTHROPIC_API_KEY"
+    )
+    for name in filter(None, (part.strip() for part in passthrough.split(","))):
+        if os.environ.get(name):
+            environment[name] = os.environ[name]
+    environment["LIGHTBULB_HOME"] = os.environ.get("LIGHTBULB_HOME") or os.environ.get("HOME", "")
+    for name in ("USER", "LOGNAME"):
+        if os.environ.get(name):
+            environment[name] = os.environ[name]
     return environment
 
 

@@ -23,10 +23,12 @@ and share memory, pointed at a different task.
 | macOS support | Script headers use `#!/usr/bin/env bash` (the scripts need bash 4+, macOS ships 3.2) | done |
 | macOS support | `src/investigation/evaluate_program.py`: process-tree lookup falls back to `ps` where there is no `/proc` | done |
 | macOS support | `scripts/setup_mac.sh` and `../agsci`: build the pinned Headless CLI locally (the `npx git+https` route fails on npm 10), set a non-symlink temp root | done |
-| Task | Ad tasks: the program agents rewrite is an ad program that renders `final.mp4` | in progress |
-| Evaluator | Gates (duration, aspect, audio, frozen frames) plus a model judge, in place of an exact numeric score | in progress |
+| Task | `tasks/ad_template/`: the program agents rewrite is an ad program (`solution(out_dir)` renders `final.mp4`), with a toolkit for frames, type, audio, ffmpeg and fal | first version working |
+| Evaluator | `tasks/ad_template/evaluate.py`: gates (duration, 9:16, audible audio, not frozen or black), then a cold viewer and a strict grader score frames from the cut | first version working; judge cannot hear yet |
+| Evaluator sandbox | `evaluate_program.py` passes named service credentials (`LIGHTBULB_EVAL_ENV`) and the real home through, because ad evaluators render with fal and call a model judge | done |
+| Worker seeding | `../lightbulb/task_builder.py` writes a different creative seed per worker into `task.md` (truth x format x constraint), so parallel workers do not converge | done |
+| Front door | `../run.py`: brief -> research -> task dir -> `agsci investigate` -> best cut + `traces.json` | done |
 | Prompts and skills | Ideation and execution prompts for ad concepts; skills for fal, audio bank, look bank, formats | planned |
-| Worker seeding | Each parallel worker gets a different creative seed so workers do not converge | planned |
 | UI | Our own monitor in place of the run inspector | planned |
 
 ## What we do not use

@@ -11,3 +11,9 @@ dist/
 build/
 *.log
 *.tmp
+
+# Lightbulb Labs
+outputs/*@*/
+outputs/*/agsci.log
+outputs/*/rerender/
+outputs/_previews/
