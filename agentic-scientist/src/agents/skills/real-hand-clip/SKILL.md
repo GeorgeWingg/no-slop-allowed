@@ -24,6 +24,7 @@ exact prompts give a finger on the right key.
    "The product is rigid: it does not bend, grow parts or change shape, colour or printed labels. Locked-off camera: no zoom, no pan, no cuts. The same plain background and soft even light throughout. One real adult hand only, natural skin, no face, no body. Photorealistic. Nothing else in the frame moves."
 4. `tk.fal_animate(frame, prompt, 5, out_path, fast=True)` returns in about 30 seconds (480p). Ask for it before you build anything else.
 5. Read two frames of the clip. Use it only if the product is intact and the hand did the thing. Otherwise use less of it, or drop it.
+6. Never hold a clip on screen. The generated product is soft and its print garbled. Use under 1.5 s of the hand arriving, then hard-cut to the real photo on the frame the finger lands, with the beat and the product's sound on that cut. If the product responds (a screen lights), the cut goes to the real photo of that state.
 
 # Using a clip well
 - Find the frame where the action lands (the key at the bottom of its travel) and put a beat and the product sound on that frame.

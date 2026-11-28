@@ -57,6 +57,13 @@ def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: 
     log.emit("run_start", brief=brief_path, product=brief["name"], compute=compute, workers=workers, rounds=rounds,
              deadline_s=deadline_s, seed=seed, agent=agent, model=model)
 
+    # 0. Spec: the monitor's planner, answered by itself (no one is asked). Unchanged if the brief has a spec.
+    try:
+        from lightbulb.spec import headless
+        brief["text"] = headless(brief["text"], log)
+    except Exception as exc:
+        log.emit("note", text=f"spec step skipped: {type(exc).__name__}: {exc}"[:300])
+
     # 1. Research
     log.set_stage("research")
     log.emit("stage_start", budget_s=240, inputs={"brief": brief["text"], "url": brief["url"]})

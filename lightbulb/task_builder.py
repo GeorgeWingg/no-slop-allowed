@@ -97,7 +97,7 @@ def clips_block(task: dict) -> str:
              "about 3 minutes after the run starts. **Build your ad around at least one of them.**",
              "`frames = list(tk.video_frames(tk.clip(name)))` gives 4 seconds at 30 fps (`tk.clip` waits if the clip is still "
              f"being made). Before you rely on a clip, Read its five-frame sheet at `{folder}/<name>.jpg`: if the product has "
-             "melted or grown parts, use less of it or another clip. Put the sound of the action on the exact frame it happens. "
+             "melted or grown parts, use less of it or another clip. **A video model softens the product and garbles its print, so never hold a clip: use it in short bursts (under 1.5 s) for the hand coming in, and hard-cut to the real photo on the frame the finger lands (the real lit-screen photo if the screen lights). The real photo carries the product; the clip only carries the hand.** Put the sound of the action on the exact frame it happens. "
              "You can play a clip slower, backwards, or cut inside it; do not loop the same press again and again.", ""]
     lines += [f"- `{c['name']}` (starts on `assets/{c['asset']}`): {c['action']} Shows: {c.get('shows', '')}" for c in task["clips"]]
     return "\n".join(lines)

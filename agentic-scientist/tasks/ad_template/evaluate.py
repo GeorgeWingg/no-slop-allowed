@@ -9,8 +9,9 @@ Same contract as Sakana's evaluators: run the candidate program, write metrics.j
   3. Judge a cold viewer sees frames from the cut with no brief and says what the ad was for;
            a grader then scores it against the task. combined_score is 0..10.
 
-The judge sees frames and an audio summary; it cannot hear. Gemini watching the mp4 with sound
-replaces the judge call here (issue #7).
+Claude judges frames against the brand. At the same time Gemini (through the Antigravity CLI, on the
+team's Google subscription) watches the mp4 with its sound and scores what frames cannot show: the
+music, whether the cut sits on it, and the motion. If Gemini is unavailable those three are left out.
 """
 from __future__ import annotations
 
@@ -37,7 +38,7 @@ BRAND_DIR = Path(r"__BRAND_DIR__")  # the brand pack from research: reference.jp
 REFERENCE = BRAND_DIR / "reference.jpg"
 
 PROGRAM_TIMEOUT_SECONDS = 6 * 60
-JUDGE_MODEL = os.environ.get("LIGHTBULB_JUDGE_MODEL", "sonnet")
+JUDGE_MODEL = os.environ.get("LIGHTBULB_JUDGE_MODEL", "opus")
 MIN_S, MAX_S = 8.0, 20.0
 
 CRITERIA = {
@@ -58,7 +59,16 @@ CRITERIA = {
             "name, or sit so close to the brand's own lines that it could be one. Invented taglines, puns, clever one-liners "
             "and anything that sounds written by an AI = 0. No added words beyond the name = 2.",
 }
-WEIGHT = {"brand_fit": 3, "look": 2, "copy": 2}  # everything else counts once
+# Scored by Gemini, which watches the mp4 with sound.
+HEARD = {
+    "music": "Is the music good and right for this brand: a real, well-produced track that a brand like this would choose? "
+             "Thin, cheesy, stock-library, mismatched or synthesised beeps = 0.",
+    "sync": "Do cuts, moves and on-screen events land on the music's beats and accents, on purpose? Random against the music = 0.",
+    "motion": "Does the movement feel real and intentional: a real hand, real physics, a camera that means something? Stiff "
+              "2D tilts, the same move repeated, jittery zooms, or a product that warps or melts = 0.",
+}
+WEIGHT = {"brand_fit": 3, "look": 2, "copy": 2, "music": 2}  # everything else counts once
+AGY = os.environ.get("LIGHTBULB_AGY", str(Path(os.environ.get("LIGHTBULB_HOME") or Path.home()) / ".local" / "bin" / "agy"))
 
 COLD_SYSTEM = ("You are a person scrolling a phone feed who just saw a short vertical ad. You get a sheet of frames "
                "from it in time order with timestamps, and a summary of its sound. You know nothing else about it. "
@@ -228,7 +238,40 @@ def ask(system: str, prompt: str, sheet: Path, reference: Path | None = None) ->
     raise RuntimeError(f"judge gave no usable verdict: {last[:300]!r}")
 
 
-def judge(sheet: Path, info: dict, audio: dict) -> dict:
+def watch(video: str, work: Path) -> dict | None:
+    """Gemini watches and hears the cut. Returns scores for HEARD, or None if Gemini is not available."""
+    if os.environ.get("LIGHTBULB_NO_GEMINI") or not os.path.exists(AGY):
+        return None
+    room = work / "watch"
+    room.mkdir(exist_ok=True)
+    clip = room / "ad.mp4"
+    if not clip.exists():
+        os.link(video, clip) if os.stat(video).st_dev == os.stat(room).st_dev else __import__("shutil").copy(video, clip)
+    crit = "\n".join(f"- {k}: {v}" for k, v in HEARD.items())
+    prompt = (f"Do not run any commands or tools except opening the file. Open ad.mp4 in this folder and watch it, WITH its sound, "
+              f"as a bored viewer who has seen too many ads. It is an ad for {TASK.get('product')}. The brand's look: "
+              f"{TASK.get('style', {}).get('one_line', '')}\n\nScore each criterion 0 to 3 (3 is rare):\n{crit}\n\n"
+              'End with only this JSON: {"heard_audio": true|false, "scores": {"music": 0-3, "sync": 0-3, "motion": 0-3}, '
+              '"reasons": {"music": "", "sync": "", "motion": ""}, "music_is": "genre, tempo, mood in a few words", '
+              '"moments": [{"t": <seconds>, "good": true|false, "note": "what you saw or heard at exactly this second"}]}')
+    env = dict(os.environ)
+    if env.get("LIGHTBULB_HOME"):
+        env["HOME"] = env["LIGHTBULB_HOME"]
+    try:
+        proc = subprocess.run([AGY, "-p", prompt, "--dangerously-skip-permissions"], capture_output=True, text=True,
+                              timeout=150, cwd=str(room), env=env, stdin=subprocess.DEVNULL)
+        text = proc.stdout
+        fenced = re.findall(r"```(?:json)?\s*(\{.+?\})\s*```", text, re.S)
+        blob = fenced[-1] if fenced else text[text.rfind('{"heard_audio"'): text.rfind("}") + 1]
+        out = json.loads(blob)
+        out["scores"] = {k: max(0, min(3, int(out.get("scores", {}).get(k, 0)))) for k in HEARD}
+        return out
+    except Exception as exc:
+        print(f"[judge] Gemini did not answer: {type(exc).__name__}: {exc}"[:300])
+        return None
+
+
+def judge(sheet: Path, info: dict, audio: dict, heard: dict | None = None) -> dict:
     sound = (f"SOUND (you cannot hear it; this is measured): overall level {audio['rms_db']} dB, "
              f"{len(audio['onsets_s'])} distinct hits at seconds {audio['onsets_s']}, "
              f"silent stretches {audio.get('silent_stretches_s') or 'none'}.")
@@ -257,16 +300,24 @@ def judge(sheet: Path, info: dict, audio: dict) -> dict:
                 '"moments": [{"t": <seconds, from the frame timestamps>, "good": true|false, "note": "what works or fails '
                 'at exactly this moment, concrete enough to fix"}, ...3 to 6 moments, in time order]}', sheet, reference)
     scores = {k: max(0, min(3, int(grade.get("scores", {}).get(k, 0)))) for k in criteria}
+    reasons = dict(grade.get("reasons", {}))
+    heard = heard.result() if hasattr(heard, "result") else heard   # Gemini has been listening meanwhile
+    if heard:
+        scores.update(heard["scores"])
+        reasons.update({k: f"(Gemini, with sound) {v}" for k, v in (heard.get("reasons") or {}).items() if k in HEARD})
+        criteria = {**criteria, **HEARD}
     total = sum(scores[k] * WEIGHT.get(k, 1) for k in criteria)
     moments = []
-    for m in grade.get("moments") or []:  # feedback pinned to points in the cut, so it can be shown on the video
+    for m in (grade.get("moments") or []) + [dict(m, note=f"(heard) {m.get('note', '')}") for m in ((heard or {}).get("moments") or [])
+                                              if isinstance(m, dict)]:  # feedback pinned to points in the cut, so it can be shown on the video
         try:
             t = float(m.get("t"))
         except (TypeError, ValueError, AttributeError):
             continue
         if 0 <= t <= info["duration"] + 0.5 and str(m.get("note", "")).strip():
             moments.append({"t": round(t, 2), "good": bool(m.get("good")), "note": str(m["note"]).strip()[:400]})
-    return {"cold_viewer": cold, "scores": scores, "reasons": grade.get("reasons", {}), "moments": sorted(moments, key=lambda m: m["t"]),
+    return {"cold_viewer": cold, "scores": scores, "reasons": reasons, "moments": sorted(moments, key=lambda m: m["t"]),
+            "gemini": {"heard_audio": heard.get("heard_audio"), "music_is": heard.get("music_is")} if heard else None,
             "biggest_problem": grade.get("biggest_problem", ""), "best_thing": grade.get("best_thing", ""),
             "reference": str(reference) if reference else None,
             "score": round(total / (3 * sum(WEIGHT.get(k, 1) for k in criteria)) * 10, 2)}
@@ -297,7 +348,10 @@ def main(program_path: str, results_dir: str, verbose: bool = True) -> None:
             else:
                 print("[3/4] Judging...")
                 sheet = contact_sheet(frames, work / "contact_sheet.jpg")
-                verdict = judge(sheet, info, audio)
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(1) as pool:
+                    heard = pool.submit(watch, video, work)   # Gemini listens while Claude looks
+                    verdict = judge(sheet, info, audio, heard)
                 metrics["combined_score"] = verdict["score"]
                 metrics["public"].update(judge=verdict, contact_sheet=str(sheet))
                 correct, message = True, f"passed gates; judge score {verdict['score']}/10"

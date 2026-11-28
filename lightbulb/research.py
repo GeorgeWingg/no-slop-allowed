@@ -38,7 +38,7 @@ from PIL import Image, ImageDraw, ImageFont
 from .llm import CLAUDE_BIN, extract_json
 
 CHROME = os.environ.get("LIGHTBULB_CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-RESEARCH_MODEL = os.environ.get("LIGHTBULB_RESEARCH_MODEL", "sonnet")
+RESEARCH_MODEL = os.environ.get("LIGHTBULB_RESEARCH_MODEL", "opus")
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 TOOLKIT_FONTS = ["helvetica", "helvetica_neue", "mono", "din", "din_alt", "futura", "impact", "courier"]
 

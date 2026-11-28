@@ -108,12 +108,49 @@ def measured_sound(video: Path) -> str:
     return f"mean level {mean.group(1)} dB; silent stretches start at seconds {silences[:8] or 'none'}"
 
 
+AGY = Path.home() / ".local" / "bin" / "agy"
+
+
+def gemini_watch(video: Path, seconds: float, log) -> dict | None:
+    """Gemini (Antigravity CLI, team subscription) watches the ad with its sound. None if unavailable."""
+    if not AGY.exists():
+        return None
+    room = REFS / ".watch" / video.stem
+    room.mkdir(parents=True, exist_ok=True)
+    clip = room / f"ad{video.suffix.lower()}"
+    if not clip.exists():
+        clip.symlink_to(video.resolve())
+    prompt = (WATCH_PROMPT.replace("Read the image at {sheet}. It is {n} frames from one ad", f"Do not run any commands or tools "
+              f"except opening the file. Open {clip.name} in this folder and watch it WITH its sound. It is one ad")
+              .replace("MEASURED SOUND (you cannot hear it): {sound}", "")
+              .replace('"structure"', '"sound": "what you hear: music genre, tempo, mood, voice, sound effects, and how the cut sits on it",\n  "structure"')
+              .format(seconds=seconds, name=video.name))
+    t0 = __import__("time").monotonic()
+    try:
+        r = subprocess.run([str(AGY), "-p", prompt, "--dangerously-skip-permissions"], capture_output=True, text=True,
+                           timeout=200, cwd=str(room), stdin=subprocess.DEVNULL)
+        text = r.stdout
+        fenced = re.findall(r"```(?:json)?\s*(\{.+?\})\s*```", text, re.S)
+        b = json.loads(fenced[-1] if fenced else text[text.find("{"): text.rfind("}") + 1])
+    except Exception as exc:
+        log.emit("note", text=f"Gemini could not watch {video.name}: {type(exc).__name__}")
+        return None
+    log.emit("llm_call", role="watch_reference", model="gemini (antigravity)", prompt=prompt[:400],
+             ms=int((__import__("time").monotonic() - t0) * 1000))
+    return b
+
+
 def watch(video: Path, log) -> dict | None:
     out = REFS / "breakdowns" / f"{video.stem}.json"
     if out.exists():
         return json.loads(out.read_text())
     try:
         sheet, seconds = sheet_for(video, REFS / "sheets" / f"{video.stem}.jpg")
+        b = gemini_watch(video, seconds, log)
+        if b:
+            b.update(file=video.name, seconds=round(seconds, 1), sheet=str(sheet.relative_to(REPO)), watched_by="gemini (with sound)")
+            out.write_text(json.dumps(b, indent=2, ensure_ascii=False))
+            return b
         b = agent(WATCH_PROMPT.format(sheet=sheet, n=12, seconds=seconds, name=video.name, sound=measured_sound(video)),
                   system=WATCH_SYSTEM, tools="Read", dirs=[sheet.parent], cwd=sheet.parent, log=log, role="watch_reference",
                   timeout=150)
@@ -131,7 +168,7 @@ def build() -> list[dict]:
     log = EventLog(REFS / "breakdowns")
     fetch_links(log)
     videos = sorted(p for p in REFS.iterdir() if p.suffix.lower() in VIDEO_EXT)
-    with ThreadPoolExecutor(6) as pool:
+    with ThreadPoolExecutor(8) as pool:
         done = [b for b in pool.map(lambda v: watch(v, log), videos) if b]
     formats, seen = [], set()
     for b in done:
