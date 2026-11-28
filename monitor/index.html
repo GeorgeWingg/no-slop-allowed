@@ -172,7 +172,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) var(--insp, 480px); 
 .ver.pending.on { border-color: var(--bulb); color: #6B5300; }
 
 /* inspector */
-#insp { background: var(--paper); border-left: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 0 auto auto minmax(0, 1fr); min-height: 0; min-width: 0; position: relative; overflow: hidden; }
+#insp { background: var(--paper); border-left: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 0 auto auto minmax(260px, 1fr); min-height: 0; min-width: 0; position: relative; overflow-x: hidden; overflow-y: auto; }
 /* drag the panel's left edge to change its width, and the edge under the video to change the video's height */
 .grip { position: absolute; z-index: 7; touch-action: none; }
 .grip::after { content: ""; position: absolute; background: var(--ink); opacity: 0; transition: opacity .12s; }
@@ -214,6 +214,7 @@ body.resizing video { pointer-events: none; }
   text-align: center; color: #fff; background: #3C4240; }
 .pin.good { background: #1F6B45; } .pin.bad { background: var(--cut); } .pin.scroll { background: var(--ink); border-radius: 3px; width: auto; padding: 0 5px; font: 600 11px/18px var(--text); }
 .pin::before { content: ""; position: absolute; left: 50%; top: calc(-1 * var(--stem, 6px)); height: var(--stem, 6px); border-left: 1.5px solid #8A918D; }
+.pin.heard { box-shadow: inset 0 0 0 2px #F5C211; }
 .pin.on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
 .vt .head { position: absolute; top: 16px; height: 54px; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; }
 .vtnote { grid-column: 1 / -1; height: 35px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 13px; line-height: 17.5px; color: #3C4240; }
@@ -244,7 +245,8 @@ body.resizing video { pointer-events: none; }
 .say b { display: block; font-size: 12px; color: var(--soft); font-weight: 600; margin-bottom: 2px; }
 .say.win { background: var(--bulb); } .say.win b { color: var(--ink); }
 .crit { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--rule); }
-.crit .n { font-weight: 600; } .crit .r { grid-column: 1 / -1; color: #3C4240; }
+.crit .n { font-weight: 600; }
+.heard { font: 600 11px/1 var(--text); color: #6B5300; background: #F1E6B8; border-radius: 3px; padding: 2px 5px; vertical-align: 2px; margin-left: 4px; } .crit .r { grid-column: 1 / -1; color: #3C4240; }
 .pips { display: inline-flex; gap: 3px; align-items: center; }
 .pips i { width: 14px; height: 8px; background: #D2D6D1; border-radius: 1px; } .pips i.on { background: var(--ink); }
 .delta { font: 700 15px/1 var(--num); margin-left: 8px; min-width: 22px; display: inline-block; text-align: right; }
@@ -806,7 +808,7 @@ function renderPlayer() {
     : `<div class="what">${esc(ui.node === "root" || !ui.node ? st.product : (selectedWorker() ? "Agent " + selectedWorker().index : ""))}<small>${ui.node === "root" || !ui.node ? "The brief, what research found, and the starting point each agent was given" : "Live"}</small></div>`);
 }
 const notesOf = (c) => ((ui.st && ui.st.notes) || []).filter((n) => n.cut === c.id && n.t != null).sort((a, b) => a.t - b.t);
-const playing = (c) => [...momentsOf(c), ...notesOf(c).map((n) => ({ t: n.t, note: n.text, mine: true }))].sort((a, b) => a.t - b.t);  // judge and human, in order
+const playing = (c) => [...momentsOf(c).map((m) => (m.heard ? { ...m, note: "Heard: " + m.note } : m)), ...notesOf(c).map((n) => ({ t: n.t, note: n.text, mine: true }))].sort((a, b) => a.t - b.t);  // judge and human, in order
 async function post(url, body) { const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); return r.json(); }
 async function addNote() {
   const c = cutById(ui.cut), inp = $("notein"), text = inp.value.trim(); if (!c || !text) return;
@@ -836,7 +838,7 @@ $("notein").addEventListener("input", noteUi);
 $("notein").addEventListener("keydown", (e) => { if (e.key === "Escape") { $("notein").value = ""; $("notein").blur(); } });
 $("addnote").addEventListener("submit", (e) => { e.preventDefault(); addNote(); });
 function momentsOf(c) {  // the judge's notes pinned to seconds in the cut, plus where a cold viewer would scroll away
-  const j = c.judge || {}, out = (j.moments || []).map((m, i) => ({ ...m, n: i + 1 }));
+  const j = c.judge || {}, out = [...(j.moments || [])].sort((a, b) => a.t - b.t).map((m, i) => ({ ...m, n: i + 1, heard: HEARD_NOTE.test(m.note || ""), note: String(m.note || "").replace(HEARD_NOTE, "") }));
   const sa = String((j.cold_viewer || {}).scroll_away_at || ""), m = sa.match(/(\d+(?:\.\d+)?)\s*s/i);
   if (m && !/^stayed/i.test(sa)) out.push({ t: parseFloat(m[1]), scroll: true, note: "A cold viewer would scroll away here: " + sa });
   return out.sort((a, b) => a.t - b.t);
@@ -847,7 +849,7 @@ function videoTimeline(c, dur, hits, gaps) {
   ruler += `<span class="end" style="left:100%">${dur.toFixed(1)}s</span>`;
   // Every pin, the judge's and yours, goes in the first row where it clears the pins already there,
   // so pins close in time stack downwards instead of covering each other.
-  const all = [...momentsOf(c).map((m) => ({ t: m.t, cls: m.scroll ? "scroll" : m.good ? "good" : "bad", lab: m.scroll ? "scroll" : String(m.n), tip: `${m.t.toFixed(1)} s: ${m.note}`, w: m.scroll ? 48 : 18 })),
+  const all = [...momentsOf(c).map((m) => ({ t: m.t, cls: (m.scroll ? "scroll" : m.good ? "good" : "bad") + (m.heard ? " heard" : ""), lab: m.scroll ? "scroll" : String(m.n), tip: `${m.t.toFixed(1)} s${m.heard ? ", heard by Gemini" : ""}: ${m.note}`, w: m.scroll ? 48 : 18 })),
     ...notesOf(c).map((n) => ({ t: n.t, cls: "mine", lab: "you", tip: `${n.t.toFixed(1)} s, your note: ${n.text}`, w: 32 }))].sort((a, b) => a.t - b.t);
   const W = Math.max(200, $("insp").clientWidth - 24), rows = [];
   const pins = all.map((p) => {
@@ -916,7 +918,9 @@ async function loadLog(path) {
 async function loadCode(path) { ui.code = { path, text: ui.code.path === path ? ui.code.text : "", at: Date.now() }; try { const t = await (await fetch(file(path))).text(); if (ui.code.path === path) { ui.code.text = t; renderTabs(); } } catch (e) {} }
 
 const CRIT = { comprehension: "A cold viewer got it", hook: "First second stops the thumb", one_idea: "One idea, carried through", truth_shown: "A real product truth is shown",
-  craft: "Craft", shown_not_told: "Shown, not explained", look: "One committed look", not_generic: "Not generic", brand_fit: "Looks like the brand made it" };
+  craft: "Craft", shown_not_told: "Shown, not explained", look: "One committed look", not_generic: "Not generic", brand_fit: "Looks like the brand made it",
+  copy: "Every word is the brand's own", music: "The music suits the brand", sync: "Cuts land on the music", motion: "Movement feels real" };
+const HEARD_PREFIX = /^\(Gemini, with sound\)\s*/, HEARD_NOTE = /^\(heard\)\s*/;
 function yoursHtml(notes, named) {
   if (!notes.length) return "";
   return `<h2>Your notes</h2>` + notes.map((n) => { const c = cutById(n.cut);
@@ -934,16 +938,20 @@ function verdictHtml(st, c) {
   if (j.biggest_problem) h += `<div class="say"><b>Biggest problem</b>${esc(j.biggest_problem)}</div>`;
   if (j.best_thing) h += `<div class="say"><b>Best thing</b>${esc(j.best_thing)}</div>`;
   const ms = momentsOf(c);
-  if (ms.length) h += `<h2>The judge, moment by moment</h2>` + ms.map((m) => `<button class="moment ${m.scroll ? "" : m.good ? "good" : "bad"}" data-seek="${m.t}"><b>${m.t.toFixed(1)}s</b><span>${esc(m.note)}</span></button>`).join("");
+  if (ms.length) h += `<h2>The judge, moment by moment</h2>` + ms.map((m) => `<button class="moment ${m.scroll ? "" : m.good ? "good" : "bad"}" data-seek="${m.t}"><b>${m.t.toFixed(1)}s</b><span>${m.heard ? `<small class="heard" style="margin:0 6px 0 0">heard</small>` : ""}${esc(m.note)}</span></button>`).join("");
   const cold = j.cold_viewer || {};
   h += `<h2>Someone who never saw the brief</h2><dl class="kv">` + [["what_is_it_for", "Thought it was for"], ["what_happened", "Saw"], ["one_thing_remembered", "Remembered"], ["scroll_away_at", "Would scroll at"]]
     .filter(([k]) => cold[k]).map(([k, l]) => `<dt>${l}</dt><dd>${esc(cold[k])}</dd>`).join("") + `</dl>`;
+  const g = j.gemini;
+  if (g && g.heard_audio === false) h += `<div class="say"><b style="color:var(--cut)">Gemini heard no sound in this cut</b>The music, sync and motion scores were given without it.</div>`;
   h += `<h2>Scores, each out of 3${prev ? `, with the change from version ${prev.n}` : ""}</h2>` + Object.keys(j.scores || {}).map((k) => {
+    const raw = String((j.reasons || {})[k] || ""), heard = HEARD_PREFIX.test(raw);
     const s = j.scores[k], d = prev && prev.judge && prev.judge.scores && prev.judge.scores[k] != null ? s - prev.judge.scores[k] : null;
-    return `<div class="crit"><span class="n">${esc(CRIT[k] || nice(k))}</span><span><span class="pips" aria-label="${s} of 3">${[0, 1, 2].map((i) => `<i class="${i < s ? "on" : ""}"></i>`).join("")}</span>${d ? `<span class="delta ${d > 0 ? "up" : "down"}">${d > 0 ? "+" : "−"}${Math.abs(d)}</span>` : prev ? `<span class="delta"></span>` : ""}</span><span class="r">${esc((j.reasons || {})[k] || "")}</span></div>`;
+    return `<div class="crit"><span class="n">${esc(CRIT[k] || nice(k))}${heard ? ` <small class="heard" title="Scored by Gemini, which watched the cut with its sound">heard</small>` : ""}</span><span><span class="pips" aria-label="${s} of 3">${[0, 1, 2].map((i) => `<i class="${i < s ? "on" : ""}"></i>`).join("")}</span>${d ? `<span class="delta ${d > 0 ? "up" : "down"}">${d > 0 ? "+" : "−"}${Math.abs(d)}</span>` : prev ? `<span class="delta"></span>` : ""}</span><span class="r">${esc(raw.replace(HEARD_PREFIX, ""))}</span></div>`;
   }).join("");
   const rub = c.rubrics && c.rubrics.rubrics;
   if (rub && rub.length) h += `<h2>The agent's own checklist</h2>` + rub.map((r) => `<div class="check"><span class="${r.pass ? "ok" : "no"}">${r.pass ? "Pass" : "Fail"}</span><span>${esc(nice(r.id))}<small>${esc(r.evidence || "")}</small></span></div>`).join("");
+  if (g && g.music_is) h += `<h2>What Gemini heard</h2><p>${esc(g.music_is)}</p>`;
   if (c.audio) h += `<h2>Sound, measured</h2><p>${c.audio.rms_db} dB overall, ${(c.audio.onsets_s || []).length} distinct hits${(c.audio.silent_stretches_s || []).length ? `, silent at ${c.audio.silent_stretches_s.map((g) => g.join(" to ") + " s").join(", ")}` : ", no silent stretch"}. The judge reads these numbers; it cannot hear.</p>`;
   if (c.contact_sheet) h += `<p><a href="${file(c.contact_sheet)}" target="_blank">The exact frame sheet the judge saw</a></p>`;
   return h;
