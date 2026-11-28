@@ -575,13 +575,13 @@ function blockHtml(b, sp, live) {
     return `<div class="cx-choice"><b>${esc(b.q)}</b>${b.why ? `<small>${esc(b.why)}</small>` : ""}<div class="opts">` +
       b.options.map((o) => `<button type="button" class="opt" ${live ? `data-q="${esc(b.q)}" data-opt="${esc(o)}"` : "disabled"} aria-pressed="${o === pick}">${esc(o)}</button>`).join("") + `</div></div>`;
   }
-  if (b.type === "drop") return `<div class="cx-drop">${esc(b.text || "Drop reference ads here")}<small>Drop video files anywhere on this page, or paste links in your reply.</small></div>`;
+  if (b.type === "drop") return `<div class="cx-drop">${esc(b.text || "Drop reference ads here")}<small>Drop video files anywhere on this page. Each one is broken down (first second, structure, pace) and joins the directions the agents are dealt.</small></div>`;
   if (b.type === "start") return live ? `<div class="cx-go"><button class="btn" type="button" id="cxstart">Start run</button><small>${esc(teamWords())} for ${cx.minutes} minutes. Written to briefs/${esc(slugOf(sp.product))}.md, then run.py, the same as a hidden brief.</small></div>` : "";
   return "";
 }
 function renderCx() {
   $("cxintro").style.display = cx.history.length ? "none" : "";
-  const lastPlanner = cx.history.map((t) => t.role).lastIndexOf("planner");
+  const lastPlanner = cx.history.map((t) => (t.role === "planner" && !t.error ? "p" : "")).lastIndexOf("p");
   put($("cxthread"), cx.history.map((t, i) => {
     if (t.role === "you") return `<div class="cx-msg you">${esc(t.text)}${t.refs && t.refs.length ? `<div class="refs">${t.refs.map((r) => esc(r.name)).join(", ")}</div>` : ""}</div>`;
     if (t.error) return `<div class="cx-msg planner error">${esc(t.error)}</div>`;
@@ -592,13 +592,14 @@ function renderCx() {
   put($("cxrefs"), cx.refs.map((r, i) => `<span class="chipx ${r.path ? "" : "up"}">${esc(r.name)}${r.path ? "" : ", uploading"}<button type="button" data-unref="${i}" aria-label="Remove ${esc(r.name)}">×</button></span>`).join(""));
   put($("cxteam"), KINDS.map((k) => { const n = cx.team[k.id] || 0;
     return `<span class="tm ${n ? "on" : ""}"><span class="nm">${k.name}</span><button type="button" data-tm="${k.id}" data-d="-1" aria-label="One fewer ${k.name}" ${n ? "" : "disabled"}>−</button><b>${n}</b><button type="button" data-tm="${k.id}" data-d="1" aria-label="One more ${k.name}" ${teamSize() >= 16 ? "disabled" : ""}>+</button></span>`; }).join(""));
-  const st = $("cxstart"); if (st) st.disabled = !teamSize();
+
   if (document.activeElement !== $("cxmin")) $("cxmin").value = cx.minutes;
   $("cxest").textContent = estimate();
   $("cxsend").textContent = cx.history.length ? "Reply" : "Send";
   $("cxsend").disabled = !!cx.busy || cx.refs.some((r) => !r.path);
   $("cxtext").placeholder = cx.history.length ? "Reply to the planner" : "Paste a brief, a product link or a rough idea";
-  if (cx.history.length) $("composer").scrollTop = $("composer").scrollHeight;
+  if (cx.history.length !== cx.seen || cx.busy !== cx.seenBusy) { cx.seen = cx.history.length; cx.seenBusy = cx.busy; $("composer").scrollTop = $("composer").scrollHeight; }  // only when something new arrives
+  const go = $("cxstart"); if (go) { const up = cx.refs.some((r) => !r.path); go.disabled = !teamSize() || up || !!cx.busy; go.title = up ? "Waiting for a reference video to finish uploading" : ""; }
 }
 const slugOf = (name) => (String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "run").slice(0, 40);
 async function sendCx() {
@@ -621,9 +622,22 @@ async function sendCx() {
   cx.busy = false; renderCx(); saveCx();
 }
 function readAnswers() {}
+const sp_ready = () => !!(cx.spec && cx.spec.ready && cx.spec.product);
 async function startCx() {
-  if (cx.busy || !cx.spec) return;
-  readAnswers(); cx.busy = "start"; renderCx();
+  if (cx.busy || !cx.spec || cx.refs.some((r) => !r.path)) return;
+  const changed = (cx.spec.blocks || []).some((b) => b.type === "choice" && cx.answers[b.q] != null && cx.answers[b.q] !== b.guess);
+  if (changed) {  // a tapped answer can change the product, the audience or the page: let the planner rewrite the spec first
+    cx.busy = "plan"; renderCx();
+    const answers = {}; for (const b of cx.spec.blocks || []) if (b.type === "choice") { b.answer = cx.answers[b.q] ?? b.guess; answers[b.q] = b.answer; }
+    try {
+      const sp = await post("/api/plan", { text: cx.text, refs: cx.refs.filter((r) => r.path), history: cx.history.map((t) => (t.role === "planner" ? { role: "planner", spec: t.spec } : { role: "you", text: t.text, answers: t.answers })).concat([{ role: "you", text: "These are my answers. Update the spec to match them, then we start.", answers }]) });
+      if (sp.error) throw new Error(sp.error);
+      cx.spec = sp; cx.answers = {};
+      cx.history.push({ role: "planner", spec: sp });
+    } catch (e) { cx.busy = false; cx.history.push({ role: "planner", error: String(e.message || e) }); renderCx(); return; }
+    if (!sp_ready()) { cx.busy = false; renderCx(); saveCx(); return; }
+  }
+  cx.busy = "start"; renderCx();
   try {
     const r = await post("/api/start", { text: cx.text, spec: cx.spec, answers: cx.answers, refs: cx.refs.filter((x) => x.path), team: KINDS.filter((k) => cx.team[k.id]).map((k) => ({ agent: k.id, n: cx.team[k.id] })), minutes: cx.minutes });
     if (r.error) throw new Error(r.error);

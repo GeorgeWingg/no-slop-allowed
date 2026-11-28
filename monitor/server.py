@@ -214,11 +214,17 @@ def start_run(body: dict) -> dict:
         if any(r["id"] == base and r["running"] for r in list_runs()):
             return {"error": f"A run of {settled['product']} is still going. Wait for it to finish, or stop it, before starting another."}
         refs = []
-        for r in inbox_refs(body.get("refs")):  # move dropped videos next to the brief they belong to
-            dest = REPO / "references" / base / r["name"]
-            dest.parent.mkdir(parents=True, exist_ok=True)
+        import subprocess
+        for r in inbox_refs(body.get("refs")):
+            # references/ is the folder lightbulb.references watches: each ad is broken down once and its direction
+            # joins bank/formats.json, which task setup deals to the agents (about four minutes in, after research)
+            dest = REPO / "references" / f"{base}--{r['name']}"
             (REPO / r["path"]).replace(dest)
             refs.append({"name": r["name"], "path": dest.relative_to(REPO).as_posix()})
+        if refs:
+            with (OUT / f".refs-{base}-{time.strftime('%H%M%S')}.log").open("w") as f:
+                subprocess.Popen([sys.executable, "-m", "lightbulb.references"], cwd=REPO, stdout=f, stderr=subprocess.STDOUT,
+                                 stdin=subprocess.DEVNULL, start_new_session=True)
         brief = REPO / "briefs" / f"{base}.md"
         brief.write_text(sp.brief_md(settled, text, refs))
         out = OUT / base
@@ -227,7 +233,6 @@ def start_run(body: dict) -> dict:
         cmd = [sys.executable, "run.py", f"briefs/{base}.md", "--compute", level, "--minutes", f"{minutes:g}"]
         if team:
             cmd += ["--agents", ",".join(f"{a}={n}" for a, n in team)]
-        import subprocess
         with log.open("w") as f:
             subprocess.Popen(cmd, cwd=REPO, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
     return {"run": base, "brief": f"briefs/{base}.md", "log": log.relative_to(REPO).as_posix(), "command": " ".join(cmd[1:]),

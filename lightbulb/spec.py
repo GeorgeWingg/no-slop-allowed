@@ -71,7 +71,17 @@ Return JSON:
 BLOCKS = {"text", "spec", "choice", "drop", "start"}
 
 LINK = re.compile(r"https?://[^\s)>\]\"']+")
-DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+(?:com|co|io|ai|net|org|app|co\.uk|uk|de|fr|se|jp|engineering|xyz|so|me|tv)(?:/[^\s)>\]\"']*)?", re.I)
+DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+(?:com|co|io|ai|net|org|app|co\.uk|uk|de|fr|se|jp|engineering|xyz|so|me|tv)\b(?!\.[a-z])(?:/[^\s)>\]\"']*)?", re.I)
+PAGE_Q = re.compile(r"\b(page|site|website|link|url|domain)\b", re.I)
+
+
+def as_url(text: str) -> str | None:
+    """A link or a bare domain in some text, as a full URL."""
+    m = LINK.search(str(text or "")) or DOMAIN.search(str(text or ""))
+    if not m:
+        return None
+    u = m.group(0).rstrip(".,;:!?")
+    return u if u.startswith("http") else "https://" + u
 
 
 def plan(text: str, refs: list[dict] | None = None, history: list[dict] | None = None, log=None,
@@ -126,8 +136,8 @@ def tidy(spec: dict) -> dict:
     for k in ("truths", "must_include", "avoid", "references"):
         out[k] = [x for x in (out.get(k) or []) if x][:8] if isinstance(out.get(k), list) else []
     out["references"] = [r for r in out["references"] if isinstance(r, dict) and r.get("ref")]
-    if out.get("url") and not LINK.match(str(out["url"])):
-        out["url"] = None
+    if out.get("url"):  # a bare domain ("granola.ai") is still the page
+        out["url"] = as_url(out["url"])
     out["product"] = str(out.get("product") or "").strip()[:120] if ready else None
     return out
 
@@ -139,13 +149,10 @@ def settle(spec: dict, answers: dict | None = None) -> dict:
     done["settled"] = [{"q": q["q"], "a": (answers.get(q["q"]) or "").strip() or q.get("guess") or "",
                         "by": "you" if (answers.get(q["q"]) or "").strip() else "guess"} for q in spec.get("questions", [])]
     done["questions"] = []
-    if not done.get("url"):  # the page was settled in a question ("Use liquiddeath.com"): research needs it as the URL
-        for item in done["settled"]:
-            m = LINK.search(item["a"]) or DOMAIN.search(item["a"])
-            if m:
-                u = m.group(0).rstrip(".,;:!?")
-                done["url"] = u if u.startswith("http") else "https://" + u
-                break
+    for item in done["settled"]:  # the page question's answer is the page, whatever the planner wrote before it was answered
+        if PAGE_Q.search(item["q"]) and as_url(item["a"]):
+            done["url"] = as_url(item["a"])
+            break
     return done
 
 
