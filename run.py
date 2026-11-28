@@ -117,7 +117,7 @@ def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: 
     task["attempt_minutes"] = round((attempt_s - 30) / 60, 1)
     seeds = []
     for i, g in enumerate(groups):   # each loop gets its own task dir, so its workers are dealt different directions
-        g["task_dir"], g_seeds = build_task_dir(task, slug if i == 0 else f"{slug}~{i}", g["workers"], seed + 7919 * i, FORK, REPO)
+        g["task_dir"], g_seeds = build_task_dir(task, slug if i == 0 else f"{slug}-loop{i}", g["workers"], seed + 7919 * i, FORK, REPO)
         seeds += [{**x, "agent": g["agent"], "model": g["model"]} for x in g_seeds]
     task_dir = groups[0]["task_dir"]
     log.emit("stage_start", inputs={"task_dir": str(task_dir.relative_to(REPO))})
@@ -127,7 +127,7 @@ def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: 
     log.set_stage("investigate")
     stamp = time.strftime('%H%M%S')
     for i, g in enumerate(groups):
-        results = FORK / "results" / (f"{slug}-{stamp}" if i == 0 else f"{slug}~{i}-{stamp}")
+        results = FORK / "results" / (f"{slug}-{stamp}" if i == 0 else f"{slug}-loop{i}-{stamp}")
         g["run_root"] = results / g["agent"]
         g["cmd"] = ([str(REPO / "agsci"), "investigate", f"agent.name={g['agent']}"] + ([f"agent.model={g['model']}"] if g["model"] else [])
                     + [f"paths.task_dir={g['task_dir'].relative_to(FORK)}", f"paths.results_dir={results.relative_to(FORK)}",
