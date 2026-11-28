@@ -1,0 +1,12 @@
+{
+  "total_usd": 150,
+  "reserve_usd": 35,
+  "reserve_lift_local": "15:40",
+  "pots": {
+    "explore": 20,
+    "harness": 70,
+    "rehearsal": 15,
+    "hidden": 35,
+    "buffer": 10
+  }
+}
