@@ -53,6 +53,7 @@ The ad has to look and sound like **this brand made it**. {reference_rule}
 - These mark an ad as slop and lose points: {cliches}
 
 ## House taste (the judge enforces this)
+- **Never use a smash, shatter or glass-break effect** (no cracking glass, no whiteout/blackout smash reveal). The team hates it; a cut with one is never chosen.
 - **Scenes over information.** Show the thing happening. Captions that explain what the picture should have shown are a failure. Aim for under 10 words on screen before the end card.
 - **Texture over text, and one committed look: the brand's own.** Real photos of the product on the brand's grounds, in the brand's colours. Never fake photoreal objects with gradients and soft shading; that reads as cheap CGI.
 - **Do not draw hands, fingers, faces, people or props in code.** If the idea needs a person or a real object that is not in `assets/`, use fal for it, or change the idea.

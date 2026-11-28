@@ -14,6 +14,9 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 
+BANNED = __import__("re").compile(r"shatter|smash|glass.?break", __import__("re").I)
+
+
 def takes(out_dir: Path, n: int) -> list[dict]:
     import run as R
     events = [json.loads(l) for l in (out_dir / "events.jsonl").read_text().splitlines()]
@@ -34,6 +37,9 @@ def takes(out_dir: Path, n: int) -> list[dict]:
     for c in R.scored_cuts(roots):
         if not c["score"] or not c["video"] or not Path(c["video"]).exists() or c["idea_dir"] in seen:
             continue
+        code = "\n".join(q.read_text(errors="ignore") for q in (Path(c["program_dir"]) / "src").glob("*.py") if q.name != "toolkit.py")
+        if BANNED.search(code + " " + c["idea_dir"]):
+            continue   # house rule: no smash / shatter / glass-break effects
         seen.add(c["idea_dir"])
         picked.append(c)
         if len(picked) == n:
