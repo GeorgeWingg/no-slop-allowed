@@ -1,0 +1,85 @@
+{
+  "hidden-01-louis-vuitton": {
+    "takes": [
+      {
+        "take": 1,
+        "score": 5.37,
+        "idea": "c01_w02_one_pull_opens_all",
+        "agent": "claude:sonnet",
+        "best_thing": "The 3.1s close-up of the worn Monogram canvas, with the LV initials, flowers, zip and leather trim all readable, lands on a sound hit. It is the only moment that really shows the canvas.",
+        "biggest_problem": "The ad is about a Keepall duffel when it had to show a trunk. The Monogram is only readable on the bag, and the one trunk (Atacama, 7.9s) is a small dark shape, so 'The Art of the Trunk' ends up labelling the wrong object. Fix it by making the zip pull at 6.3s cut to a close, lit shot of a Monogram trunk opening (lid lifting, LV and flowers readable on the canvas), then holding on the Atacama trunk long enough to read it.",
+        "video": "outputs/hidden-01-louis-vuitton/takes/take-1.mp4",
+        "run": "hidden-01-louis-vuitton"
+      },
+      {
+        "take": 2,
+        "score": 4.63,
+        "idea": "c01_signature_in_the_dark",
+        "agent": "claude:sonnet",
+        "best_thing": "The opening extreme close-up of worn Monogram canvas, lit from above against pure black, makes the LV initials and flowers readable in the first frame and looks like the brand's own photography.",
+        "biggest_problem": "The ad was supposed to show the Monogram on a hand-made trunk, but it uses one still photo of a Keepall bag, and only a caption tells the 1896 story. Replace the bag with real footage of a Monogram trunk being made at Asnières, ideally opening on the lid. Let the hits from 4.78s to 7.98s fall on actual cuts between the canvas, the hands, and the initials, and drop the static name card held from 8.6s to 12s.",
+        "video": "outputs/hidden-01-louis-vuitton/takes/take-2.mp4",
+        "run": "hidden-01-louis-vuitton"
+      },
+      {
+        "take": 3,
+        "score": 4.44,
+        "idea": "c02_monogram_select_screen",
+        "agent": "claude:sonnet",
+        "best_thing": "The warm, top-lit close-up of the Monogram canvas on black at 3.1s. The LV initials and flowers are sharp and readable, and it matches the brand's own product photography.",
+        "biggest_problem": "It shows a Keepall duffel instead of a Monogram trunk, and it puts an off-brand glitch-dither gimmick around it (with a 'MONOGRAM C' label cut off at 0.1s). To fix it, replace the footage with a close, readable Monogram trunk (Asnières handwork or a lid opening as the reveal), drop the dither bookends, and fix or remove the truncated label.",
+        "video": "outputs/hidden-01-louis-vuitton/takes/take-3.mp4",
+        "run": "hidden-01-louis-vuitton"
+      }
+    ],
+    "traces": [
+      "outputs/hidden-01-louis-vuitton/traces.json"
+    ]
+  },
+  "hidden-02-no-slop-allowed": {
+    "takes": [
+      {
+        "take": 1,
+        "score": 6.48,
+        "idea": "c01_harness_select",
+        "agent": "claude:sonnet",
+        "best_thing": "The pixelated logo with a hand-drawn circle and X at about 5.4s. It's the only moment where 'critiques its own output' is shown instead of written, and it's in keeping with the name No Slop Allowed.",
+        "biggest_problem": "The loop is acted out on the event's own logo while the same title block sits frozen at the top, so the ad is a slideshow of one image plus captions. Remove the permanent header after 1 second. Open on a concrete brief, such as a single line of brief text, then show the loop act on that brief: explore (several different tiles), choose (one picked), critique (the circle and X) and improve, ending on a finished frame. Then cut to Ramen Space, Dalston with its logo at real size and finish on a screenshot of the Luma page with Request to Join.",
+        "video": "outputs/hidden-02-no-slop-allowed/takes/take-1.mp4",
+        "run": "hidden-02-no-slop-allowed"
+      },
+      {
+        "take": 1,
+        "score": 6.48,
+        "idea": "c01_ramen_space_power_on",
+        "agent": "claude:sonnet",
+        "best_thing": "It opens and comes back to the real Ramen Space neon sign on the concrete pillar, with the real 36 × fal poster visible beside it, and closes on the brand's real key art with 'Request to Join' and 'Registration Approval Required'.",
+        "biggest_problem": "For the first 6 seconds the ad is shaky, blurry handheld footage with no sound hits, buried under a 'No Slop Allowed' banner that never leaves the screen plus stacked lower-thirds (three text blocks at 1.7s). Fix: remove the permanent banner, show one caption per shot, use the steadiest stretches of the venue footage, and move the cuts so the music hits land at 0–6s rather than only at 6–10s.",
+        "video": "outputs/hidden-02-no-slop-allowed-neon/takes/take-1.mp4",
+        "run": "hidden-02-no-slop-allowed-neon"
+      }
+    ],
+    "traces": [
+      "outputs/hidden-02-no-slop-allowed/traces.json",
+      "outputs/hidden-02-no-slop-allowed-venue/traces.json",
+      "outputs/hidden-02-no-slop-allowed-neon/traces.json"
+    ]
+  },
+  "hidden-03-drake": {
+    "takes": [
+      {
+        "take": 1,
+        "score": 4.81,
+        "idea": "c2_views_rim_keys_on_hit",
+        "agent": "claude:sonnet",
+        "best_thing": "It opens and closes on the snowy CN Tower ledge over Toronto, which the cold viewer named as the one thing they remembered and recognised as Views.",
+        "biggest_problem": "The album titles at the bottom don't match the pictures above them. 'Take Care' and 'Scorpion' sit over the frozen mansion, and 'Enter Studio' sits over an AI-looking hand on a pink keyboard. The ad becomes a slideshow of unrelated scenes, and the cold viewer left at 5s. Fix: cut the hand close-up and use the brand's own overhead red studio render. Drop the bottom bar, keep 'Views' as the only title and show it only on the tower shots. End on the tower with 'Drake' alone, placed small at the edge.",
+        "video": "outputs/hidden-03-drake/takes/take-1.mp4",
+        "run": "hidden-03-drake"
+      }
+    ],
+    "traces": [
+      "outputs/hidden-03-drake/traces.json"
+    ]
+  }
+}

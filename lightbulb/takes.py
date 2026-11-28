@@ -14,7 +14,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 
-BANNED = __import__("re").compile(r"shatter|smash|glass.?break", __import__("re").I)
+BANNED = __import__("re").compile(r"shatter|smash|glass.?break|crack|ice.?break", __import__("re").I)
 
 
 def takes(out_dir: Path, n: int) -> list[dict]:
