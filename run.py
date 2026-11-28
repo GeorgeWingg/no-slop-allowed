@@ -28,6 +28,7 @@ from pathlib import Path
 
 from lightbulb.clock import Deadline
 from lightbulb.events import EventLog, read_events
+from lightbulb import motion
 from lightbulb.research import parse_brief, research
 from lightbulb.task_builder import build_task_dir
 
@@ -60,8 +61,9 @@ def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: 
     log.set_stage("research")
     log.emit("stage_start", budget_s=240, inputs={"brief": brief["text"], "url": brief["url"]})
     task = research(brief, log, Deadline(240), pack=out_dir / "brand", repo_root=REPO)
+    motion.start(task, out_dir / "brand", log)       # real-hand clips start now and land while the agents plan
     print(f"[{slug}] research done in {time.monotonic() - t0:.0f}s: tiers {task['research_tiers']}, "
-          f"{len(task['assets'])} real assets", flush=True)
+          f"{len(task['assets'])} real assets, {len(task['clips'])} clips being made, music {[m['id'] for m in task['music_picks']]}", flush=True)
     log.emit("stage_end", seconds=round(time.monotonic() - t0, 1), outputs={"task": task})
 
     # 2. Task directory for the Sakana loop

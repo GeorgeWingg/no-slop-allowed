@@ -357,6 +357,15 @@ A. Pick the assets an ad would need: 2 to 5 pictures that show the actual produc
 
 B. Write the style sheet.
 
+C. Write 3 hand actions. Each becomes a 4-second moving clip: a video model starts on one of the product pictures you
+   picked and makes a real hand do one thing to the product. Choose what a person really does with THIS product when they
+   use it, the three most satisfying to watch. Be exact, because vague prompts give mush:
+   - start from a whole-product picture on a clean background when there is one (name it by its number)
+   - name the exact part that is touched and where it sits in the picture ("the orange key in the bottom row, second from right")
+   - say where the hand comes in from, the one thing it does, and that it leaves
+   - say what on the product responds (the key travels down and springs back, the screen lights, the cap turns, liquid pours)
+   - one action, one hand, no face. Do not describe the camera, the light or the background.
+
 Return JSON:
 {{
   "style": {{
@@ -373,6 +382,7 @@ Return JSON:
   }},
   "assets": [{{"n": 3, "name": "short_snake_case", "kind": "product | logo | detail | in_use", "shows": "what is in the picture",
                "background": "white | light grey | transparent | scene", "use_for": "what an ad should do with it"}}],
+  "actions": [{{"name": "short_snake_case", "n": 3, "action": "two or three exact sentences as described in C", "shows": "what this proves about the product"}}],
   "logo": {{"n": null, "wordmark": "the brand name exactly as the brand writes it, with its case", "how_to_draw": "font, case, weight, colour, where it sits"}},
   "page_shot": "site.png or site_clean.png: the one that shows the brand's page best, with no pop-up over it and the layout intact"
 }}"""
@@ -598,6 +608,9 @@ def research(brief: dict, log, deadline, pack: Path | None = None, repo_root: Pa
                        "background": a.get("background", ""), "use_for": a.get("use_for", ""), "width": c["width"],
                        "height": c["height"], "alpha": c["alpha"], "source_url": c["url"]})
     task["assets"] = assets
+    file_of = {a["source_url"]: a["file"] for a in assets}
+    task["actions"] = [{"name": x.get("name"), "asset": file_of[by_n[x["n"]]["url"]], "action": x.get("action"), "shows": x.get("shows", "")}
+                       for x in look.get("actions", []) if x.get("n") in by_n and by_n[x["n"]]["url"] in file_of and x.get("action")]
     # the product's own signal colours, measured from its photos (a page palette misses small bright accents)
     seen = {p.get("hex", "").lower() for p in style.get("palette", [])}
     for a in [a for a in assets if a["kind"] == "product"][:1] or assets[:1]:

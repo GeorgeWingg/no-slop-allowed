@@ -17,6 +17,11 @@ SKILLS_BY_STEP: dict[str, tuple[str, ...]] = {
         "evaluate-program",
         "verify-rubrics",
         "memory-log",
+        # Lightbulb Labs: how one ad gets made (adapted from the Jewkes / Pleometric method)
+        "audio-first",
+        "real-hand-clip",
+        "code-over-video",
+        "watch-and-fix",
     ),
     "run_harness_eval": (
         "edit-program",

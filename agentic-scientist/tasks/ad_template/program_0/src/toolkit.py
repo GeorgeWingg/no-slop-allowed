@@ -9,6 +9,8 @@ Generated stills and video come from fal and are used for pictures of the world,
   Music:    tracks(), music(track_id, seconds), beats(audio)      real tracks from the team's bank; never synthesise music
   Audio:    click(), tone(), noise(), place(), save_wav()         small product sounds only (numpy, 44.1 kHz mono)
   Video:    write_video(frames, wav_path, out_path)               (ffmpeg, 1080x1920, 30 fps)
+  Clips:    clips(), clip(name)                           moving clips of the real product with a real hand, made for this
+                                                          brief while you plan; frames = list(video_frames(clip(name)))
   fal:      fal_animate(frame, motion, seconds, out_mp4)  real frame in, moving clip out; video_frames(mp4) reads it back
             fal_still(prompt, out_png)                    a new picture, for things that are not the product
 """
@@ -292,6 +294,29 @@ def video_frames(mp4_path: str | Path):
     proc.wait()
 
 
+# ---------- clips: real hands on the real product, made for this brief by fal while you were planning ----------
+
+def clips() -> list[dict]:
+    """[{name, action, asset, ready}] for this brief. `ready` is whether the file has landed yet."""
+    task = _task()
+    folder = Path(task.get("clips_dir") or "clips")
+    return [{**c, "ready": (folder / f"{c['name']}.mp4").exists(), "sheet": str(folder / f"{c['name']}.jpg")}
+            for c in task.get("clips", [])]
+
+
+def clip(name: str, wait: float = 200) -> str:
+    """Path of a ready-made clip. If it is still being made, waits up to `wait` seconds for it."""
+    folder = Path(_task().get("clips_dir") or "clips")
+    path, end = folder / f"{name}.mp4", time.monotonic() + wait
+    while not path.exists() or not (folder / f"{name}.jpg").exists():   # the sheet is written last
+        if (folder / "clips.json").exists() or time.monotonic() > end:
+            if path.exists():
+                break
+            raise FileNotFoundError(f"clip {name!r} is not available (see {folder}/clips.json); use another clip or the stills")
+        time.sleep(3)
+    return str(path)
+
+
 # ---------- fal (needs FAL_KEY; every call is cached and written to the spend ledger) ----------
 
 _HOME = Path(os.environ.get("LIGHTBULB_HOME") or Path.home())  # the evaluator sandbox swaps HOME
@@ -300,6 +325,7 @@ FAL_LEDGER = Path(os.environ.get("LIGHTBULB_FAL_LEDGER", FAL_CACHE / "ledger.jso
 STILL_MODEL = os.environ.get("LIGHTBULB_STILL_MODEL", "fal-ai/flux/schnell")
 VIDEO_MODEL = os.environ.get("LIGHTBULB_VIDEO_MODEL", "bytedance/seedance-2.5/flash/image-to-video")
 VIDEO_USD_PER_S = {"480p": 0.1345, "720p": 0.3024}
+VIDEO_MODEL_FAST = os.environ.get("LIGHTBULB_VIDEO_MODEL_FAST", "fal-ai/bytedance/seedance/v1/lite/image-to-video")  # ~30 s a clip
 
 
 FAL_CAP_USD = float(os.environ.get("LIGHTBULB_FAL_CAP_USD", "110"))  # of the team's $150
@@ -372,13 +398,14 @@ def fal_still(prompt: str, out_png: str | Path) -> str:
     return str(out_png)
 
 
-def fal_animate(frame, motion: str, seconds: int, out_mp4: str | Path, resolution: str = "480p") -> str:
+def fal_animate(frame, motion: str, seconds: int, out_mp4: str | Path, resolution: str = "480p", fast: bool = False) -> str:
     """Bring a real frame to life: fal video starts on exactly `frame` and performs `motion`.
 
     frame    a 1080x1920 PIL image you composed (the real product photo on the brand's ground), or a path to one.
     motion   ONE simple physical action in plain words, e.g. "a fingertip enters from the bottom edge and presses the
              orange key once; the key goes down and comes back up; nothing else moves; locked camera".
-    seconds  4 or 5. It takes about a minute and costs about $0.14 a second at 480p, so ask for it early.
+    seconds  4 or 5. It takes two minutes and costs about $0.14 a second at 480p, so ask for it early.
+    fast     True uses the quick model: a 5-second 480p clip in about 30 seconds. Use this inside an attempt.
     Returns the path of the clip; read it back with video_frames(). Always look at two of its frames before using it:
     if the product has changed shape or its labels have turned to mush, use less of the clip or drop it.
     """
@@ -389,14 +416,18 @@ def fal_animate(frame, motion: str, seconds: int, out_mp4: str | Path, resolutio
     else:
         data = Path(frame).read_bytes()
         mime = "image/png" if str(frame).lower().endswith(".png") else "image/jpeg"
-    seconds = max(4, min(8, int(seconds)))
-    parts = {"model": VIDEO_MODEL, "image": hashlib.sha256(data).hexdigest(), "motion": motion,
+    model = VIDEO_MODEL_FAST if fast else VIDEO_MODEL
+    seconds = 5 if fast else max(4, min(8, int(seconds)))
+    resolution = "480p" if fast else resolution
+    parts = {"model": model, "image": hashlib.sha256(data).hexdigest(), "motion": motion,
              "seconds": seconds, "resolution": resolution}
 
     def make():
         uri = f"data:{mime};base64," + base64.b64encode(data).decode()
-        res = _fal(VIDEO_MODEL, {"image_url": uri, "prompt": motion, "duration": str(seconds),
-                                 "resolution": resolution, "generate_audio": False}, timeout=420)
+        payload = {"image_url": uri, "prompt": motion, "duration": str(seconds), "resolution": resolution}
+        if not fast:
+            payload["generate_audio"] = False
+        res = _fal(model, payload, timeout=420)
         return res["video"]["url"], round(VIDEO_USD_PER_S[resolution] * seconds, 2)
 
     src = _cached("video", parts, ".mp4", make)
