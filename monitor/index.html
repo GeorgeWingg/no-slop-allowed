@@ -497,11 +497,11 @@ function renderClock() {
   const word = { research: "Researching the brand", task: "Setting up the task", investigate: `${busy} of ${st.workers.length} agents working`, collect: "Picking the final cut" }[stage] || "Running";
   let line, sub;
   if (ui.lost) { line = "Lost connection to the monitor"; sub = `Last update ${mmss((Date.now() - ui.fetched) / 1000)} ago. Start monitor/server.py again.`; }
-  else if (st.status === "running") { line = word; sub = `${judged} cut${judged === 1 ? "" : "s"} judged` + (st.deadline_s ? `, ${mmss(Math.max(0, st.deadline_s - el))} left` : ""); }
+  else if (st.status === "running") { line = word; sub = `${judged} cut${judged === 1 ? "" : "s"} judged` + (st.deadline_s ? (over ? `, ${mmss(el - st.deadline_s)} over its time limit` : `, ${mmss(st.deadline_s - el)} left before the agents stop`) : ""); }
   else if (st.status === "done") { line = st.final ? "Finished, final cut chosen" : "Finished"; sub = `${judged} cuts judged across ${st.workers.length} agents` + (st.cost && st.cost.usd ? `, $${st.cost.usd.toFixed(2)} of model time` : ""); }
   else { line = "Stopped before it finished"; sub = "No agent has written anything for over two minutes"; }
   $("clock").className = "clock" + (over ? " over" : "");
-  put($("clock"), `<div class="status">${esc(line)}<small>${esc(sub)}</small></div><div><span class="t">${mmss(el)}</span>${st.deadline_s ? ` <span class="of">of ${mmss(st.deadline_s)}</span>` : ""}</div>`);
+  put($("clock"), `<div class="status">${esc(line)}<small>${esc(sub)}</small></div><div><span class="t">${mmss(el)}</span>${st.deadline_s ? ` <span class="of" title="The run's time limit: when it runs out the agents stop and the best cut so far is used">of ${mmss(st.deadline_s)}</span>` : ""}</div>`);
 }
 
 // ---------- new run ----------
@@ -1020,7 +1020,7 @@ function renderTimeline() {
     grid += `<i class="grid" style="left:${pct(t)}%"></i>`;
   }
   const marks = `<span class="mark start">Started ${clockAt(0)}</span>` +
-    (st.deadline_s ? `<span class="mark dl" style="left:${pct(st.deadline_s)}%">Deadline ${clockAt(st.deadline_s)}</span>` : "") +
+    (st.deadline_s ? `<span class="mark dl" style="left:${pct(st.deadline_s)}%" title="This run was given ${mmss(st.deadline_s)}. At ${clockAt(st.deadline_s)} the agents are stopped and the best cut so far becomes the final one.">Time limit ${clockAt(st.deadline_s)}</span>` : "") +
     (running ? `<span class="mark now ${pct(now) > 88 ? "flip" : ""}" id="nowmark" style="left:${pct(now)}%">Now ${clockAt(now)}</span>` : "");
   const label = (s, w) => { const name = segName(s); return px(segEnd(s) - s.start) >= name.length * 6.2 + 12 ? esc(name) : ""; };
   const tip = (s) => `${segName(s)}${s.title && s.kind !== "harness" ? ", " + s.title : ""}. ${clockAt(s.start, true)} to ${clockAt(segEnd(s), true)}, ${mmss(segEnd(s) - s.start)}`;
