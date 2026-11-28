@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Run the Lightbulb Labs fork of Sakana's Agentic Scientist natively on macOS.
+#   ./agsci investigate agent.name=claude paths.task_dir=examples/circpack execution.workers=3 execution.max_idea_cycles=3
+# Paths are relative to agentic-scientist/. Run agentic-scientist/scripts/setup_mac.sh once first.
+set -euo pipefail
+root="$(cd "$(dirname "$0")" && pwd)/agentic-scientist"
+[ -x "$root/.headless/dist/cli.js" ] || { echo "run agentic-scientist/scripts/setup_mac.sh first" >&2; exit 1; }
+export HEADLESS_BIN="$root/.headless/dist/cli.js"
+tmp="$(cd /tmp && pwd -P)/agsci-$(id -u)"   # must not be under a symlink; /tmp is one on macOS
+mkdir -p "$tmp"
+export AGENTIC_TEMP_ROOT="$tmp"
+cd "$root"
+exec .venv/bin/agsci "$@"

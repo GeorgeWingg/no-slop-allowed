@@ -557,7 +557,13 @@ def _restore_child_subreaper(previous: int | None) -> None:
 
 def _descendant_pids(root_pid: int) -> set[int]:
     children_by_parent: dict[int, set[int]] = {}
-    for entry in Path("/proc").iterdir():
+    if not Path("/proc").is_dir():  # macOS: no /proc, ask ps for the process tree
+        table = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True).stdout
+        for line in table.splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                children_by_parent.setdefault(int(parts[1]), set()).add(int(parts[0]))
+    for entry in (Path("/proc").iterdir() if Path("/proc").is_dir() else ()):
         if not entry.name.isdigit():
             continue
         try:

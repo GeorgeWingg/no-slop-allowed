@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 _absolute_executable_file() {
   local candidate="$1"

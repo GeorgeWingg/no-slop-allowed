@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 task_gate_prompt() {
   cat <<'EOF'

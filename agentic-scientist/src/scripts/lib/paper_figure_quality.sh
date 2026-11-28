@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 paper_figure_quality_stop_agent_session() {
   local containerize="$1"

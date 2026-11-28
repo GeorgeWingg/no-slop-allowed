@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 render_design_prompt() {
   local template_path="$1"

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Generic paper-writing wrapper for a variants-pipeline output bundle.
 #
 # Replaces the per-task write_paper_<task>_variants_v*.sh scripts: the task name

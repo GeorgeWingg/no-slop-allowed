@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # Shared synchronous concept-figure orchestration for paper creation and edits.
 

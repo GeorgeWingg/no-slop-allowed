@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Usage: bash src/scripts/variant_agent.sh --agent <agent> [--reasoning-effort low|medium|high|xhigh] --work-dir <path> (--prompt <text> | --prompt-file <path>) [options]
 #
 # Shell runner for isolated variant authoring and rubric-verification stages.

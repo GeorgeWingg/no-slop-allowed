@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Usage: bash src/scripts/task.sh [agent options] [--workflow robust|legacy] [--resume-from <draft_dir|latest>] [repair limits] [--agent-log-max-bytes <n>] [container options]
 
 set -euo pipefail

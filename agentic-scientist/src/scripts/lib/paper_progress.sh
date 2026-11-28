@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Shared trusted paper/revision progress and bounded diagnostic capture.
 
 validate_paper_progress_settings() {

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Usage: bash src/scripts/posthoc_agent.sh --agent <agent> [--reasoning-effort low|medium|high|xhigh] --work-dir <path> (--prompt <text> | --prompt-file <path>) [options]
 
 set -euo pipefail
