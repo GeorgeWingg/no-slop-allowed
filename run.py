@@ -44,7 +44,7 @@ for _line in (REPO / ".env").read_text().splitlines() if (REPO / ".env").exists(
 
 # workers x rounds inside the deadline. One round of a coding agent is 3 to 6 minutes.
 COMPUTE = {"low": (3, 2), "medium": (6, 2), "high": (12, 2)}
-AUDIO_PASS_S = 270   # kept back from the loop for Gemini's audio pass
+AUDIO_PASS_S = 420   # kept back from the loop for Gemini's audio pass
 
 
 def parse_agents(spec: str, agent: str, model: str, workers: int) -> list[dict]:
@@ -83,6 +83,7 @@ def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: 
     try:
         from lightbulb.spec import headless
         brief["text"] = headless(brief["text"], log)
+        brief["url"] = brief["url"] or (re.search(r"https?://[^\s)>\]]+", brief["text"]) or [None])[0]   # the planner may have found the page
     except Exception as exc:
         log.emit("note", text=f"spec step skipped: {type(exc).__name__}: {exc}"[:300])
 
@@ -118,7 +119,8 @@ def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: 
         g["cmd"] = ([str(REPO / "agsci"), "investigate", f"agent.name={g['agent']}"] + ([f"agent.model={g['model']}"] if g["model"] else [])
                     + [f"paths.task_dir={g['task_dir'].relative_to(FORK)}", f"paths.results_dir={results.relative_to(FORK)}",
                        f"execution.workers={g['workers']}", f"execution.max_idea_cycles={g['workers'] * rounds}",
-                       "execution.max_program_evals_per_attempt=3", "execution.idea_timeout_seconds=180",
+                       "execution.max_program_evals_per_attempt=3",
+                       f"execution.idea_timeout_seconds={300 if g['agent'] == 'antigravity' else 180}",   # Gemini plans slower
                        f"execution.run_timeout_seconds={attempt_s}", "execution.run_timeout_grace_seconds=10",
                        "logging.heartbeat_seconds=30"])
     run_roots = [g["run_root"] for g in groups]

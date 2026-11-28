@@ -29,7 +29,8 @@ returns (audio, bpm, beat_times) from the team's music bank; tk.tracks() lists t
    their action happens, add a clean ending (no abrupt cut-off). Use only the bank and sounds already in the program.
 3. Change ONLY audio code. Do not change any picture, text, timing of cuts or anything visible.
 4. Render: `{python} -c "import sys; sys.path.insert(0, 'src'); import program; print(program.solution('render'))"`
-   then watch render/final.mp4 with its sound. Fix and re-render if needed. You have about {minutes} minutes.
+   then watch render/final.mp4 with its sound. You have about {minutes} minutes in all: make one decisive improvement,
+   render once, check it, stop. A finished render is required; an unfinished idea is worth nothing.
 5. End with one line of JSON: {{"changed": true|false, "what": "what you changed and why, in one sentence"}}"""
 
 
@@ -45,10 +46,10 @@ def run(winner: dict, task: dict, task_dir: Path, out_dir: Path, python: str, se
     shutil.copyfile(out_dir / "final.mp4", room / "final.mp4")
     picks = "\n".join(f"   - {m.get('id')}: {m.get('why', '')}" for m in task.get("music_picks", [])) or "   (none)"
     prompt = PROMPT.format(product=task.get("product"), look=task.get("style", {}).get("one_line", ""), picks=picks,
-                           python=python, minutes=max(1, int((seconds - 120) / 60)))
+                           python=python, minutes=max(1, int((seconds - 160) / 60)))
     try:
         r = subprocess.run([str(AGY), "-p", prompt, "--dangerously-skip-permissions"], capture_output=True, text=True,
-                           timeout=max(60, seconds - 110), cwd=str(room), stdin=subprocess.DEVNULL)
+                           timeout=max(60, seconds - 150), cwd=str(room), stdin=subprocess.DEVNULL)
         said = r.stdout.strip().splitlines()[-1:] or [""]
     except subprocess.TimeoutExpired:
         said = ["(ran out of time)"]
