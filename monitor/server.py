@@ -100,11 +100,11 @@ def list_runs() -> list[dict]:
             events = jsonl(ev)
             start = next((e for e in events if e.get("kind") == "run_start"), {})
             end = next((e for e in reversed(events) if e.get("kind") == "run_end"), None)
-            root = run_root_from(events, start)
-            if root:
-                claimed.add(root.parent.resolve())
+            loops = run_roots_from(events, start)
+            for lp in loops:
+                claimed.add(lp["root"].parent.resolve())
             t0 = epoch(start.get("ts")) or ev.stat().st_mtime
-            touch = max([ev.stat().st_mtime] + [p.stat().st_mtime for p in (root.glob("worker_*/events.jsonl") if root else [])])
+            touch = max([ev.stat().st_mtime] + [p.stat().st_mtime for lp in loops for p in lp["root"].glob("worker_*/events.jsonl")])
             alive = not end and time.time() - touch < 150
             won = next((e for e in reversed(events) if e.get("kind") == "decision" and e.get("action") == "winner"), {})
             runs.append({"id": d.name, "product": start.get("product") or d.name, "started": t0, "brief": start.get("brief"),
@@ -128,25 +128,42 @@ def list_runs() -> list[dict]:
     return runs
 
 
-def run_root_from(events: list[dict], start: dict) -> Path | None:
+def run_roots_from(events: list[dict], start: dict) -> list[dict]:
+    """Every Sakana loop the run started, as [{root, agent, model}]. A team run (run.py --agents) starts one
+    loop per entry; its investigate stage lists each loop's command. Older runs name one results_dir."""
     for e in events:
         if e.get("kind") == "stage_start" and e.get("stage") == "investigate":
-            rd = (e.get("inputs") or {}).get("results_dir")
+            inp = e.get("inputs") or {}
+            loops = []
+            for lp in inp.get("loops") or []:
+                cmd = str(lp.get("command") or "")
+                rd = re.search(r"paths\.results_dir=(\S+)", cmd)
+                name = re.search(r"agent\.name=(\S+)", cmd)
+                if rd:
+                    agent = lp.get("agent") or (name.group(1) if name else "claude")
+                    loops.append({"root": FORK / rd.group(1) / agent, "agent": agent, "model": lp.get("model")})
+            if loops:
+                return loops
+            rd = inp.get("results_dir")
             if rd:
                 base = REPO / rd
                 agent = base / (start.get("agent") or "claude")
-                if agent.is_dir():
-                    return agent
-                if base.is_dir():
-                    return next((a for a in base.iterdir() if a.is_dir()), agent)
-                return agent
-    return None
+                if not agent.is_dir() and base.is_dir():
+                    agent = next((a for a in base.iterdir() if a.is_dir()), agent)
+                return [{"root": agent, "agent": start.get("agent") or "claude", "model": start.get("model")}]
+    return []
+
+
+def run_root_from(events: list[dict], start: dict) -> Path | None:
+    loops = run_roots_from(events, start)
+    return loops[0]["root"] if loops else None
 
 
 # ---------- one run ----------
 
 sys.path.insert(0, str(REPO))
 COMPUTE = {3: "low", 6: "medium", 12: "high"}  # agents -> run.py --compute
+TEAM = {"claude:sonnet", "claude:opus", "claude:haiku", "antigravity"}  # harness[:model] that run.py --agents accepts
 INBOX = REPO / "references" / "inbox"
 _launch_lock = threading.Lock()
 
@@ -185,7 +202,11 @@ def start_run(body: dict) -> dict:
     plan = body.get("spec") or {}
     if not text or not plan.get("product"):
         return {"error": "Plan the run first."}
-    agents = int(body.get("agents") or 3)
+    team = [(str(t.get("agent")), int(t.get("n") or 0)) for t in body.get("team") or [] if isinstance(t, dict)]
+    team = [(a, max(0, min(12, n))) for a, n in team if a in TEAM and n > 0]
+    agents = sum(n for _, n in team) or int(body.get("agents") or 3)
+    if agents > 16:
+        return {"error": "Sixteen agents at most on this Mac."}
     minutes = max(4.0, min(60.0, float(body.get("minutes") or 18)))
     settled = sp.settle(sp.tidy(plan), body.get("answers") or {})
     with _launch_lock:
@@ -202,7 +223,10 @@ def start_run(body: dict) -> dict:
         brief.write_text(sp.brief_md(settled, text, refs))
         out = OUT / base
         log = OUT / f".launch-{base}-{time.strftime('%H%M%S')}.log"  # beside the run, so archiving the run never moves it
-        cmd = [sys.executable, "run.py", f"briefs/{base}.md", "--compute", COMPUTE.get(agents, "low"), "--minutes", f"{minutes:g}"]
+        level = "low" if agents <= 3 else "medium" if agents <= 6 else "high"
+        cmd = [sys.executable, "run.py", f"briefs/{base}.md", "--compute", level, "--minutes", f"{minutes:g}"]
+        if team:
+            cmd += ["--agents", ",".join(f"{a}={n}" for a, n in team)]
         import subprocess
         with log.open("w") as f:
             subprocess.Popen(cmd, cwd=REPO, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
@@ -267,8 +291,11 @@ def run_state(run_id: str) -> dict:
         events = jsonl(out_dir / "events.jsonl")
         start = next((e for e in events if e.get("kind") == "run_start"), {})
         end = next((e for e in reversed(events) if e.get("kind") == "run_end"), None)
-        root = run_root_from(events, start)
+        loops = run_roots_from(events, start)
+        root = loops[0]["root"] if loops else None
         t0 = epoch(start.get("ts")) or now
+    if run_id.startswith("results:"):
+        loops = [{"root": root, "agent": root.name if root else "claude", "model": None}] if root else []
 
     stages = []
     for e in events:
@@ -289,15 +316,21 @@ def run_state(run_id: str) -> dict:
                     if e.get("stage") == "research" and e.get("kind") in ("tool_call", "llm_call", "note")]
 
     workers, cuts = [], []
-    attempts = jsonl(root / "attempts_history.jsonl") if root else []
-    if root and root.is_dir():
-        for wdir in sorted(root.glob("worker_*")):
-            w = worker_state(wdir, t0, now, attempts)
+    for li, lp in enumerate(loops):  # agents are numbered across the whole team; ids stay unique per loop
+        if not lp["root"].is_dir():
+            continue
+        attempts = jsonl(lp["root"] / "attempts_history.jsonl")
+        for wdir in sorted(lp["root"].glob("worker_*")):
+            w = worker_state(wdir, t0, now, attempts, index=len(workers) + 1, prefix=f"{li}~" if li else "")
+            local = int(re.sub(r"\D", "", wdir.name) or 0)
+            w["agent"], w["model"], w["loop"] = lp["agent"], lp["model"], li
+            w["seed"] = next((x for x in seeds if x.get("worker") == local
+                              and (len(loops) == 1 or (x.get("agent") == lp["agent"] and x.get("model") == lp["model"]))), None)
             workers.append(w)
             cuts.extend(w.pop("_cuts"))
-    for w in workers:
-        seed = next((s for s in seeds if s.get("worker") == w["index"]), None)
-        w["seed"] = seed
+    for c in cuts:
+        w = next((x for x in workers if x["index"] == c["worker"]), None)
+        c["agent"], c["model"] = (w or {}).get("agent"), (w or {}).get("model")
 
     # Winner: what the pipeline chose, else the leader so far.
     winner_dir = ((end or {}).get("winner") or {}).get("program_dir")
@@ -310,7 +343,8 @@ def run_state(run_id: str) -> dict:
         winner_id = scored[0]["id"]
     decision = next((slim_event(e) for e in reversed(events) if e.get("kind") == "decision" and e.get("action") == "winner"), None)
 
-    summary = load(root / "parallel_summary.json", {}) if root else {}
+    summary = load(root / "parallel_summary.json", {}) if root and len(loops) == 1 else \
+        ({"all": True} if loops and all((lp["root"] / "parallel_summary.json").exists() for lp in loops) else {})
     loop_done = bool(summary) or bool(end)
     last_touch = max([w["last_seen"] or 0 for w in workers] + [epoch((events[-1] if events else {}).get("ts")) or 0])
     if end:
@@ -321,11 +355,13 @@ def run_state(run_id: str) -> dict:
         alive = now - last_touch < 150
         status, elapsed = ("running", now - t0) if alive else ("stopped", max(0, last_touch - t0))
     cost = None
-    if root:
-        for e in reversed(jsonl(root / "events.jsonl")):
+    for lp in loops:
+        for e in reversed(jsonl(lp["root"] / "events.jsonl")):
             if e.get("event") == "cost_summary":
                 f = e.get("fields") or {}
-                cost = {"usd": num(f.get("reported_cost_usd")), "output_tokens": f.get("output_tokens")}
+                cost = cost or {"usd": 0.0, "output_tokens": 0}
+                cost["usd"] += num(f.get("reported_cost_usd")) or 0
+                cost["output_tokens"] += int(f.get("output_tokens") or 0)
                 break
 
     return {
@@ -339,7 +375,9 @@ def run_state(run_id: str) -> dict:
         "final": rel(out_dir / "final.mp4") if out_dir else None,
         "traces": rel(out_dir / "traces.json") if out_dir else None,
         "memory": [{k: m.get(k) for k in ("timestamp", "step", "idea_id", "summary", "evidence", "next_action")}
-                   for m in jsonl(root / "memory.jsonl")] if root else [],
+                   for lp in loops for m in jsonl(lp["root"] / "memory.jsonl")],
+        "team": [{"agent": lp["agent"], "model": lp["model"]} for lp in loops],
+        "audio": next((slim_event(e) for e in reversed(events) if e.get("kind") == "decision" and str(e.get("action", "")).startswith("audio_pass")), None),
         "cost": cost, "run_root": rel(root) if root else None, "notes": human_notes(run_id),
     }
 
@@ -372,11 +410,12 @@ def brand_pack(out_dir: Path) -> dict | None:
 
 # ---------- one worker (one coding agent's lane) ----------
 
-def worker_state(wdir: Path, t0: float, now: float, attempts: list[dict] | None = None) -> dict:
+def worker_state(wdir: Path, t0: float, now: float, attempts: list[dict] | None = None, index: int | None = None, prefix: str = "") -> dict:
     """One agent's lane. Ideas carry Sakana's lineage fact: whether an attempt on it became this agent's
     new best, which is what the next idea builds on (the inspector's tree rule)."""
-    index = int(re.sub(r"\D", "", wdir.name) or 0)
-    mine = [a for a in (attempts or []) if str(a.get("parallel_worker_index")) == str(index)]
+    local = int(re.sub(r"\D", "", wdir.name) or 0)
+    index = index or local
+    mine = [a for a in (attempts or []) if str(a.get("parallel_worker_index")) == str(local)]
     clips, last_seen, finished, open_step = [], None, False, None
     idea_titles = {}
     for e in jsonl(wdir / "events.jsonl"):
@@ -425,7 +464,7 @@ def worker_state(wdir: Path, t0: float, now: float, attempts: list[dict] | None 
             if n == 0 or not pdir.is_dir():
                 continue
             v = version_state(idir, pdir, n, t0)
-            v.update(id=f"{wdir.name}/{idir.name}/{pdir.name}", worker=index, idea=idir.name, idea_title=title)
+            v.update(id=f"{prefix}{wdir.name}/{idir.name}/{pdir.name}", worker=index, idea=idir.name, idea_title=title)
             versions.append(v)
             cuts.append(v)
         tried = {a.get("attempt_id"): a for a in mine

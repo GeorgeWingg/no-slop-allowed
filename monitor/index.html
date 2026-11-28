@@ -86,6 +86,13 @@ body.composing > main, body.composing > #tlwrap, body.composing #clock { display
 .chipx { background: #E9ECE8; border-radius: 5px; padding: 3px 4px 3px 9px; font-size: 13px; display: inline-flex; gap: 4px; align-items: center; }
 .chipx button { color: var(--soft); padding: 0 5px; } .chipx.up { color: var(--soft); }
 .cx-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; color: var(--soft); font-size: 13px; }
+.team { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.tm { display: inline-flex; align-items: center; gap: 2px; background: #E9ECE8; border-radius: 6px; padding: 2px 3px 2px 9px; color: var(--soft); }
+.tm.on { background: var(--ink); color: var(--paper); }
+.tm .nm { margin-right: 4px; font-size: 13px; }
+.tm b { font: 700 15px/1 var(--num); min-width: 12px; text-align: center; }
+.tm button { width: 22px; height: 22px; border-radius: 4px; text-align: center; color: inherit; font-size: 15px; line-height: 22px; }
+.tm button:hover:not(:disabled) { background: rgba(127,127,127,.25); } .tm button:disabled { opacity: .35; cursor: default; }
 .cx-row .seg3 { display: inline-flex; background: #E9ECE8; border-radius: 6px; padding: 2px; }
 .cx-row .seg3 button { padding: 3px 11px; border-radius: 4px; color: var(--ink); font: 700 15px/1.2 var(--num); }
 .cx-row .seg3 button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
@@ -225,7 +232,8 @@ body.resizing video { pointer-events: none; }
   text-align: center; color: #fff; background: #3C4240; }
 .pin.good { background: #1F6B45; } .pin.bad { background: var(--cut); } .pin.scroll { background: var(--ink); border-radius: 3px; width: auto; padding: 0 5px; font: 600 11px/18px var(--text); }
 .pin::before { content: ""; position: absolute; left: 50%; top: calc(-1 * var(--stem, 6px)); height: var(--stem, 6px); border-left: 1.5px solid #8A918D; }
-.pin.heard { box-shadow: inset 0 0 0 2px #F5C211; }
+.pin.who { font: 500 12px/1 var(--text); color: var(--soft); margin-left: 3px; }
+.heard { box-shadow: inset 0 0 0 2px #F5C211; }
 .pin.on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
 .vt .head { position: absolute; top: 16px; height: 54px; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; }
 .vtnote { grid-column: 1 / -1; height: 35px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 13px; line-height: 17.5px; color: #3C4240; }
@@ -396,7 +404,7 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
       <textarea id="cxtext" rows="3" placeholder="EP-133 K.O. II by Teenage Engineering, teenage.engineering/products/ep-133. For people who make beats on the train..."></textarea>
       <div class="cx-refs" id="cxrefs"></div>
       <div class="cx-row">
-        Agents <span class="seg3" id="cxagents"><button type="button" data-agents="3">3</button><button type="button" data-agents="6">6</button><button type="button" data-agents="12">12</button></span>
+        <span class="team" id="cxteam" aria-label="The team of agents"></span>
         Minutes <input id="cxmin" type="number" min="4" max="60" step="1" value="18" aria-label="Minutes">
         <span class="est" id="cxest"></span>
         <button class="btn" id="cxsend">Plan</button>
@@ -517,6 +525,7 @@ function renderClock() {
     if (stage === "research") { line = "Researching the brand"; sub = "Reading the site, finding real product photos and the brand's own ads"; }
     else if (stage === "task") { line = "Giving each agent a starting point"; sub = "A format, a product truth and one rule each"; }
     else if (stage === "collect") { line = "Picking the final cut"; sub = bestLine || "From every cut that passed the checks"; }
+    else if (stage === "audio") { line = bestLine ? bestLine.replace("Best so far", "Final cut") : "Final cut chosen"; sub = "Gemini is listening to it and reworking the sound. It is kept only if it scores higher"; }
     else { line = bestLine || (judged.length ? "No cut has passed the checks yet" : "No cut judged yet"); sub = (now ? now : "Agents starting") + (judged.length ? `. ${judged.length} cut${judged.length === 1 ? "" : "s"} judged` : el < 240 ? ". First cuts usually land about 4 minutes in" : ""); }
     big = limit ? (over ? "+" + mmss(el - limit) : mmss(limit - el)) : mmss(el);
     of = limit ? (over ? "over the limit" : "left") : "";
@@ -531,17 +540,21 @@ function renderClock() {
 }
 
 // ---------- new run ----------
-const cx = { text: "", refs: [], history: [], spec: null, answers: {}, agents: 3, minutes: 18, busy: false };
-try { Object.assign(cx, JSON.parse(store.get("lb.newrun") || "{}"), { busy: false }); } catch (e) {}
-const saveCx = () => store.set("lb.newrun", JSON.stringify({ text: $("cxtext").value, refs: cx.refs.filter((r) => r.path), history: cx.history, spec: cx.spec, answers: cx.answers, agents: cx.agents, minutes: cx.minutes }));
+// The harnesses run.py --agents accepts. One Sakana loop per kind, side by side; the best cut across all of them wins.
+const KINDS = [{ id: "claude:sonnet", name: "Sonnet" }, { id: "claude:opus", name: "Opus" }, { id: "claude:haiku", name: "Haiku" }, { id: "antigravity", name: "Gemini" }];
+const cx = { text: "", refs: [], history: [], spec: null, answers: {}, team: { "claude:sonnet": 2, "claude:opus": 1, "antigravity": 1 }, minutes: 18, busy: false };
+const teamSize = () => Object.values(cx.team).reduce((a, b) => a + b, 0);
+const teamWords = () => KINDS.filter((k) => cx.team[k.id]).map((k) => `${cx.team[k.id]} ${k.name}`).join(", ");
+try { const saved = JSON.parse(store.get("lb.newrun") || "{}"); delete saved.agents; Object.assign(cx, saved, { busy: false }); if (!cx.team || typeof cx.team !== "object") cx.team = { "claude:sonnet": 3 }; } catch (e) {}
+const saveCx = () => store.set("lb.newrun", JSON.stringify({ text: $("cxtext").value, refs: cx.refs.filter((r) => r.path), history: cx.history, spec: cx.spec, answers: cx.answers, team: cx.team, minutes: cx.minutes }));
 function compose(on) {
   document.body.classList.toggle("composing", on);
   if (on) { $("cxtext").value = cx.history.length ? "" : cx.text || ""; renderCx(); setTimeout(() => $("cxtext").focus(), 30); put($("current"), "New run"); }
   else { last.current = null; renderRuns(); if (ui.st) { last.tree = null; last.timeline = null; render(); } }
 }
 function estimate() {  // measured: three agents judged 6 to 9 cuts in 7 to 8 minutes, the first about 3 minutes in
-  const n = Math.max(0, Math.round(cx.agents * (cx.minutes - 3) / 3.2));
-  return `About ${n} cuts judged${cx.agents === 12 ? ". Twelve agents share this Mac, so each renders slower" : ""}`;
+  const a = teamSize(), n = Math.max(0, Math.round(a * (cx.minutes - 3) / 3.2));
+  return a ? `About ${n} cuts judged${a > 6 ? `. ${a} agents share this Mac, so each renders slower` : ""}` : "Pick at least one agent";
 }
 function specHtml(sp) {
   const row = (k, v) => (v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : "");
@@ -560,7 +573,7 @@ function blockHtml(b, sp, live) {
       b.options.map((o) => `<button type="button" class="opt" ${live ? `data-q="${esc(b.q)}" data-opt="${esc(o)}"` : "disabled"} aria-pressed="${o === pick}">${esc(o)}</button>`).join("") + `</div></div>`;
   }
   if (b.type === "drop") return `<div class="cx-drop">${esc(b.text || "Drop reference ads here")}<small>Drop video files anywhere on this page, or paste links in your reply.</small></div>`;
-  if (b.type === "start") return live ? `<div class="cx-go"><button class="btn" type="button" id="cxstart">Start run</button><small>${cx.agents} agents for ${cx.minutes} minutes. Written to briefs/${esc(slugOf(sp.product))}.md, then run.py, the same as a hidden brief.</small></div>` : "";
+  if (b.type === "start") return live ? `<div class="cx-go"><button class="btn" type="button" id="cxstart">Start run</button><small>${esc(teamWords())} for ${cx.minutes} minutes. Written to briefs/${esc(slugOf(sp.product))}.md, then run.py, the same as a hidden brief.</small></div>` : "";
   return "";
 }
 function renderCx() {
@@ -574,7 +587,9 @@ function renderCx() {
     return `<div class="cx-msg planner">${blocks.map((b) => blockHtml(b, sp, live)).join("")}</div>`;
   }).join("") + (cx.busy ? `<div class="cx-msg planner"><p class="thinking">${cx.busy === "start" ? "Writing the brief and starting the run" : "Thinking"}</p></div>` : ""));
   put($("cxrefs"), cx.refs.map((r, i) => `<span class="chipx ${r.path ? "" : "up"}">${esc(r.name)}${r.path ? "" : ", uploading"}<button type="button" data-unref="${i}" aria-label="Remove ${esc(r.name)}">×</button></span>`).join(""));
-  document.querySelectorAll("#cxagents button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.agents) === cx.agents)));
+  put($("cxteam"), KINDS.map((k) => { const n = cx.team[k.id] || 0;
+    return `<span class="tm ${n ? "on" : ""}"><span class="nm">${k.name}</span><button type="button" data-tm="${k.id}" data-d="-1" aria-label="One fewer ${k.name}" ${n ? "" : "disabled"}>−</button><b>${n}</b><button type="button" data-tm="${k.id}" data-d="1" aria-label="One more ${k.name}" ${teamSize() >= 16 ? "disabled" : ""}>+</button></span>`; }).join(""));
+  const st = $("cxstart"); if (st) st.disabled = !teamSize();
   if (document.activeElement !== $("cxmin")) $("cxmin").value = cx.minutes;
   $("cxest").textContent = estimate();
   $("cxsend").textContent = cx.history.length ? "Reply" : "Send";
@@ -607,7 +622,7 @@ async function startCx() {
   if (cx.busy || !cx.spec) return;
   readAnswers(); cx.busy = "start"; renderCx();
   try {
-    const r = await post("/api/start", { text: cx.text, spec: cx.spec, answers: cx.answers, refs: cx.refs.filter((x) => x.path), agents: cx.agents, minutes: cx.minutes });
+    const r = await post("/api/start", { text: cx.text, spec: cx.spec, answers: cx.answers, refs: cx.refs.filter((x) => x.path), team: KINDS.filter((k) => cx.team[k.id]).map((k) => ({ agent: k.id, n: cx.team[k.id] })), minutes: cx.minutes });
     if (r.error) throw new Error(r.error);
     Object.assign(cx, { text: "", refs: [], history: [], spec: null, answers: {}, busy: false }); saveCx();
     compose(false);
@@ -629,7 +644,7 @@ $("cxtext").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shi
 $("cxtext").addEventListener("input", () => { const t = $("cxtext"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, innerHeight * 0.4) + "px"; if (!cx.history.length) { cx.text = t.value; saveCx(); } });
 $("cxmin").addEventListener("change", () => { cx.minutes = Math.max(4, Math.min(60, Math.round(Number($("cxmin").value) || 18))); renderCx(); saveCx(); });
 $("composer").addEventListener("click", (e) => {
-  const a = e.target.closest("[data-agents]"); if (a) { cx.agents = Number(a.dataset.agents); renderCx(); saveCx(); return; }
+  const a = e.target.closest("[data-tm]"); if (a) { const k = a.dataset.tm; cx.team[k] = Math.max(0, Math.min(12, (cx.team[k] || 0) + Number(a.dataset.d))); if (!cx.team[k]) delete cx.team[k]; renderCx(); saveCx(); return; }
   const u = e.target.closest("[data-unref]"); if (u) { cx.refs.splice(Number(u.dataset.unref), 1); renderCx(); saveCx(); return; }
   const o = e.target.closest("[data-opt]"); if (o) { cx.answers[o.dataset.q] = o.dataset.opt; renderCx(); saveCx(); return; }
   if (e.target.closest("#cxstart")) startCx();
@@ -692,7 +707,7 @@ function renderTree() {
       const w = n.w, live = !w.finished && !w.stalled && st.status === "running";
       const lastLine = live && w.live.length ? w.live[w.live.length - 1] : null;
       html += `<div class="node worker ${ui.node === n.id ? "sel" : ""}" style="${style}"><button class="pick" data-node="${n.id}" aria-label="Agent ${w.index}"></button>
-        <div class="head"><b>Agent ${w.index}</b><span class="t2">${esc(live ? nice(w.state) : w.finished ? "Done" : nice(w.state))}</span></div>
+        <div class="head"><b>Agent ${w.index}${who(w) ? ` <span class="who">${esc(who(w))}</span>` : ""}</b><span class="t2">${esc(live ? nice(w.state) : w.finished ? "Done" : nice(w.state))}</span></div>
         <div class="t2">${esc(w.seed ? `${nice((w.seed.format || {}).id)}. ${w.seed.constraint}` : "")}</div></div>`;
     } else if (n.kind === "ghost") {
       const w = n.w, l = w.live[w.live.length - 1];
@@ -840,7 +855,7 @@ function renderPlayer() {
   $("player").querySelectorAll("figure").forEach((f) => { const v = f.querySelector("video"); v.muted = !(ui.sound && f.dataset.cut === ui.cut); });
   const vers = c ? versionsOf(c.worker, c.idea).filter((v) => v.video) : [];
   const dur = c && c.probe ? c.probe.duration : 0, hits = c && c.audio ? c.audio.onsets_s || [] : [], gaps = c && c.audio ? c.audio.silent_stretches_s || [] : [];
-  put($("bar"), c ? `<div class="what">${esc(c.idea_title)}<small>Agent ${c.worker}, version ${c.n}${c.score != null ? `, ${c.correct ? score(c.score) + " out of 10" : "failed the checks"}` : ""}</small></div>
+  put($("bar"), c ? `<div class="what">${esc(c.idea_title)}<small>Agent ${c.worker}${who(c) ? ` (${esc(who(c))})` : ""}, version ${c.n}${c.score != null ? `, ${c.correct ? score(c.score) + " out of 10" : "failed the checks"}` : ""}</small></div>
     <div class="ctls"><button class="ctl" id="pp">Pause</button><button class="ctl" id="snd" aria-pressed="${ui.sound}">Sound</button>${vers.length > 1 ? `<button class="ctl" id="cmp" aria-pressed="${ui.compare}">All versions</button>` : ""}</div>
     ${c.video && dur ? videoTimeline(c, dur, hits, gaps) : ""}`
     : `<div class="what">${esc(ui.node === "root" || !ui.node ? st.product : (selectedWorker() ? "Agent " + selectedWorker().index : ""))}<small>${ui.node === "root" || !ui.node ? "The brief, what research found, and the starting point each agent was given" : "Live"}</small></div>`);
@@ -968,6 +983,7 @@ function verdictHtml(st, c) {
   if (c.phase !== "judged") return `<p>Version ${c.n} is ${esc(c.phase)}. The verdict appears as soon as the judge has seen it.</p>` + yoursHtml(notesOf(c), false);
   const j = c.judge, prev = versionsOf(c.worker, c.idea).filter((v) => v.n < c.n && v.judge).pop();
   let h = `<div class="verdict-top"><span class="big">${c.correct ? score(c.score) : "0"}</span><span class="of">out of 10${prev && c.correct && prev.score != null ? `<br>version ${prev.n} scored ${score(prev.score)}` : ""}</span></div>`;
+  if (c.id === st.winner && st.audio) h += `<div class="say"><b>Gemini's sound pass</b>${st.audio.action === "audio_pass_kept" ? "Gemini reworked the sound and it scored higher, so the final video has the new sound." : "Gemini tried a new sound mix. It did not score higher, so the final video keeps this one."}${st.audio.reason ? " " + esc(st.audio.reason) : ""}</div>`;
   if (c.id === st.winner) h += `<div class="say win"><b>${st.winner_chosen ? "Chosen as the final cut" : "Leading so far"}</b>${st.winner_chosen && st.decision && st.decision.reason ? esc(st.decision.reason) : "Highest score among the cuts that passed every check."}</div>`;
   h += yoursHtml(notesOf(c), false);
   if ((c.gate_failures || []).length) h += `<div class="say"><b style="color:var(--cut)">Failed the basic checks, so it scores zero</b>${c.gate_failures.map(esc).join("<br>")}</div>`;
@@ -1026,6 +1042,11 @@ function briefHtml(st) {
 }
 
 // ---------- run timeline: time of day across the run, one row per agent, coloured by what it was doing ----------
+const MODEL_NAME = { "claude:sonnet": "Sonnet", "claude:opus": "Opus", "claude:haiku": "Haiku", "antigravity": "Gemini" };
+function who(x) {  // a worker or a cut: its model, shown only when the run's team mixes models
+  const st = ui.st; if (!st || !x || !st.team || st.team.length < 2) return "";
+  const k = x.model ? `${x.agent}:${x.model}` : x.agent; return MODEL_NAME[k] || MODEL_NAME[x.agent] || nice(x.model || x.agent || "");
+}
 const KIND = { idea: "Writing the idea", look: "Reading", think: "Thinking", code: "Coding", render: "Rendering", judge: "Judging",
   gen: "Generating media", wait: "Waiting", check: "Checking its rubrics", notes: "Writing notes", harness: "Sakana between steps", unknown: "No record in the log" };
 const clockAt = (t, secs) => new Date((ui.st.t0 + t) * 1000).toLocaleTimeString([], secs ? { hour: "2-digit", minute: "2-digit", second: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
@@ -1062,7 +1083,7 @@ function renderTimeline() {
     (running ? `<span class="mark now ${pct(now) > 88 ? "flip" : ""}" id="nowmark" style="left:${pct(now)}%">Now ${clockAt(now)}</span>` : "");
   const label = (s, w) => { const name = segName(s); return px(segEnd(s) - s.start) >= name.length * 6.2 + 12 ? esc(name) : ""; };
   const tip = (s) => `${segName(s)}${s.title && s.kind !== "harness" ? ", " + s.title : ""}. ${clockAt(s.start, true)} to ${clockAt(segEnd(s), true)}, ${mmss(segEnd(s) - s.start)}`;
-  const STAGE = { research: "Research", task: "Task setup", investigate: "Agents working", collect: "Picking the final cut" };
+  const STAGE = { research: "Research", task: "Task setup", investigate: "Agents working", collect: "Picking the final cut", audio: "Gemini fixes the sound" };
   const cur = cutById(ui.cut);
   let labs = `<div class="lab ruler">Time of day</div>`, rows = "";
   if (st.stages.length) {
@@ -1074,7 +1095,7 @@ function renderTimeline() {
   }
   for (const w of st.workers) {
     const d = doingNow(w), lane = w.lane || [];
-    labs += `<div class="lab agent ${cur && cur.worker === w.index ? "sel" : ""}" data-node="worker:${w.index}"><b>Agent ${w.index}</b>${w.best != null ? `<span class="best">best ${score(w.best)}</span>` : ""}<small class="${d.on ? "on" : ""}">${esc(d.text)}</small></div>`;
+    labs += `<div class="lab agent ${cur && cur.worker === w.index ? "sel" : ""}" data-node="worker:${w.index}"><b>Agent ${w.index}${who(w) ? ` <span class="who">${esc(who(w))}</span>` : ""}</b>${w.best != null ? `<span class="best">best ${score(w.best)}</span>` : ""}<small class="${d.on ? "on" : ""}">${esc(d.text)}</small></div>`;
     // ideas: the title spans from when the agent started writing it until the next idea
     const ideaSegs = lane.filter((s) => s.kind === "idea");
     const laneEnd = lane.length ? segEnd(lane[lane.length - 1]) : 0;
