@@ -69,7 +69,7 @@ def make_clip(tk, task: dict, pack: Path, action: dict, log) -> dict:
     try:
         asset = next(a for a in task["assets"] if a["file"] == action["asset"])
         frame = start_frame(tk, task, pack, asset)
-        frame.convert("RGB").save(out / f"{name}.start.jpg", quality=96)   # tk.hand_over lays the hand back over this
+        frame.convert("RGB").save(out / f"{name}.start.jpg", quality=90)
         prompt = f"{action['action'].strip()} {RULES}"
         clip = tk.fal_animate(frame, prompt, SECONDS, out / f"{name}.mp4", resolution=RESOLUTION)
         frames = list(tk.video_frames(clip))

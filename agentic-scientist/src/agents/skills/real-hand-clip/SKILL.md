@@ -25,20 +25,6 @@ exact prompts give a finger on the right key.
 4. `tk.fal_animate(frame, prompt, 5, out_path, fast=True)` returns in about 30 seconds (480p). Ask for it before you build anything else.
 5. Read two frames of the clip. Use it only if the product is intact and the hand did the thing. Otherwise use less of it, or drop it.
 
-# Always layer it: the product comes from the real photo, only the hand from the clip
-A video model softens the product and garbles its small print. Never show the raw clip. Use:
-
-```python
-frames = tk.hand_over(start_frame, clip_path)      # real photo underneath, untouched; only the hand and its shadow on top
-```
-
-- `start_frame` is the exact frame the clip was started on. For a ready-made clip it is saved next to it as `<name>.start.jpg`
-  (`Image.open(Path(tk.clip(name)).with_suffix(".start.jpg"))`).
-- `frames[0]` has no hand yet and is in the clip's framing: use it as your still before the hand comes, so nothing jumps.
-- When the product should respond (a screen lights, a state changes), do it with real photos: call `hand_over` a second time
-  with a start frame built from the other real photo (same position and size), and switch from the first list to the second
-  on the frame the finger lands. Put a beat and the product sound on that frame.
-
 # Using a clip well
 - Find the frame where the action lands (the key at the bottom of its travel) and put a beat and the product sound on that frame.
 - Use one to three seconds of it. Do not loop the same press again and again.

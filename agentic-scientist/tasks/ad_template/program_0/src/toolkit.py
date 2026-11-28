@@ -11,7 +11,6 @@ Generated stills and video come from fal and are used for pictures of the world,
   Video:    write_video(frames, wav_path, out_path)               (ffmpeg, 1080x1920, 30 fps)
   Clips:    clips(), clip(name)                           moving clips of the real product with a real hand, made for this
                                                           brief while you plan; frames = list(video_frames(clip(name)))
-            hand_over(start_frame, clip)                  LAYERS: the real photo untouched underneath, only the hand from the clip
   fal:      fal_animate(frame, motion, seconds, out_mp4)  real frame in, moving clip out; video_frames(mp4) reads it back
             fal_still(prompt, out_png)                    a new picture, for things that are not the product
 """
@@ -316,101 +315,6 @@ def clip(name: str, wait: float = 200) -> str:
             raise FileNotFoundError(f"clip {name!r} is not available (see {folder}/clips.json); use another clip or the stills")
         time.sleep(3)
     return str(path)
-
-
-def _edges(img: np.ndarray) -> np.ndarray:
-    g = img.mean(axis=-1)
-    e = np.zeros_like(g)
-    e[1:-1, 1:-1] = np.abs(g[1:-1, 2:] - g[1:-1, :-2]) + np.abs(g[2:, 1:-1] - g[:-2, 1:-1])
-    return e - e.mean()
-
-
-def _register(plate: Image.Image, scene: np.ndarray) -> tuple[float, float, float]:
-    """How the real plate must be scaled and shifted to sit exactly where the clip put the product: (k, dx, dy) at 1/4 size."""
-    h, w = scene.shape[:2]
-    target = np.fft.fft2(_edges(scene))
-    best = (-1.0, 1.0, 0.0, 0.0)
-    for k in np.arange(0.88, 1.2001, 0.01):
-        kw, kh = int(round(w * k)), int(round(h * k))
-        scaled = np.asarray(plate.resize((kw, kh), Image.BILINEAR), dtype=np.float32)
-        canvas = np.zeros((h, w, 3), dtype=np.float32) + scaled[0, 0]
-        ox, oy = (w - kw) // 2, (h - kh) // 2
-        sx, sy = max(0, -ox), max(0, -oy)
-        cw, ch = min(kw - sx, w - max(0, ox)), min(kh - sy, h - max(0, oy))
-        canvas[max(0, oy): max(0, oy) + ch, max(0, ox): max(0, ox) + cw] = scaled[sy: sy + ch, sx: sx + cw]
-        e = _edges(canvas)
-        corr = np.fft.ifft2(target * np.conj(np.fft.fft2(e))).real
-        iy, ix = np.unravel_index(int(np.argmax(corr)), corr.shape)
-        score = corr[iy, ix] / (np.linalg.norm(e) + 1e-6)
-        dy, dx = (iy - h if iy > h // 2 else iy), (ix - w if ix > w // 2 else ix)
-        if score > best[0] and abs(dx) < w * 0.2 and abs(dy) < h * 0.2:
-            best = (float(score), float(k), ox + dx, oy + dy)
-    return best[1], best[2], best[3]
-
-
-def hand_over(start_frame: Image.Image, clip_path: str | Path, strength: float = 1.0) -> list[Image.Image]:
-    """LAYERS: the real photo stays untouched underneath; only the hand (and its shadow) comes from the generated clip.
-
-    A video model softens the product and garbles its small print. The camera is locked, so the product never needs to
-    come from the video: this uses `start_frame` (the exact frame the clip was started on, composed from the real photo)
-    as the bottom layer of every frame, finds the hand in each clip frame as "what is not in the clip's hand-free scene",
-    and lays only that on top, with the hand's shadow multiplied onto the real photo.
-
-    Returns 1080x1920 frames at 30 fps. The model usually reframes a little, so the real plate is moved to sit exactly
-    where the clip put the product: use the returned frames[0] (no hand yet) as your still, so nothing jumps.
-    Anything the product itself does (a screen lighting up) you add from real photos on the frame the finger lands.
-    """
-    frames = list(video_frames(clip_path))
-    if not frames:
-        return []
-    from scipy import ndimage
-    sw, sh = W // 4, H // 4
-    small = np.stack([np.asarray(f.resize((sw, sh), Image.BILINEAR), dtype=np.float32) for f in frames])
-
-    # 1. the clip's own hand-free scene: the frames with the least skin in them (the hand comes in and leaves)
-    warm = ((small[..., 0] > small[..., 2] + 18) & (small[..., 0] > 90)).reshape(len(frames), -1).sum(axis=1)
-    quiet = np.where(warm <= warm.min() + 0.002 * sw * sh)[0]
-    late = quiet[quiet > len(frames) // 2]
-    refs = late if len(late) >= 3 else quiet
-    scene = np.median(small[refs], axis=0)
-
-    # 2. put the real plate exactly where the clip has the product
-    plate = start_frame.convert("RGB").resize((W, H))
-    k, dx, dy = _register(plate.resize((sw, sh), Image.BILINEAR), scene)
-    ground = plate.getpixel((2, 2))
-    base_img = Image.new("RGB", (W, H), ground)
-    scaled = plate.resize((int(round(W * k)), int(round(H * k))), Image.LANCZOS)
-    base_img.paste(scaled, (int(round(dx * 4)), int(round(dy * 4))))
-    base = np.asarray(base_img, dtype=np.float32)
-
-    out = []
-    scene_safe = np.maximum(scene, 6.0)
-    for f, s in zip(frames, small):
-        ratio = (s + 1.0) / (scene_safe + 1.0)
-        diff = np.abs(s - scene).max(axis=-1)
-        # a shadow darkens all three channels alike; a hand does not
-        shadow_like = (ratio.std(axis=-1) < 0.05) & (ratio.mean(axis=-1) < 0.99) & (ratio.mean(axis=-1) > 0.35)
-        hand = (diff > 26) & ~shadow_like
-        hand = ndimage.binary_opening(hand, iterations=1)
-        labels, n = ndimage.label(ndimage.binary_dilation(hand, iterations=4))
-        keep = np.zeros_like(hand)
-        if n:
-            sizes = np.asarray(ndimage.sum(hand, labels, range(1, n + 1)))
-            edge = set(np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))) - {0}
-            for i in range(1, n + 1):                       # a hand comes in from an edge of the frame
-                if i in edge and sizes[i - 1] > 80:
-                    keep |= labels == i
-        hand = ndimage.binary_fill_holes(ndimage.binary_closing(keep & ndimage.binary_dilation(hand, iterations=2), iterations=3))
-        alpha = ndimage.gaussian_filter(hand.astype(np.float32), 0.9)
-        near = ndimage.gaussian_filter(ndimage.binary_dilation(hand, iterations=18).astype(np.float32), 7)
-        shade = np.clip(ratio.mean(axis=-1), 0.45, 1.0)
-        shade = ndimage.gaussian_filter(1.0 - (1.0 - shade) * near * strength, 1.5)
-        up = lambda m: np.asarray(Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC),
-                                  dtype=np.float32)[..., None] / 255
-        a, sd = up(alpha), up(shade)
-        frame = base * sd * (1 - a) + np.asarray(f, dtype=np.float32) * a
-        out.append(Image.fromarray(np.clip(frame, 0, 255).astype(np.uint8), "RGB"))
-    return out
 
 
 # ---------- fal (needs FAL_KEY; every call is cached and written to the spend ledger) ----------
