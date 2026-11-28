@@ -1,0 +1,5 @@
+[https://www.granola.ai/](https://www.granola.ai/)
+
+Granola is "The AI notepad for back-to-back meetings" — it transcribes audio straight from your device without joining as a bot, then expands your rough notes into structured summaries you can query later. Founded in London in March 2023 by Chris Pedregal and Sam Stephenson.
+
+The key is the rebrand on 2 February 2026 with London studio Ragged Edge. The old identity "looked like any other SaaS company." The new one is built around "progress over process" — Granola should feel like "a calming presence" and "a trusty notebook you carry with you everywhere". Design system: a hand-drawn, deliberately imperfect spiral "G" logo, Quadrant, a slightly mechanical slab serif for display, paired with Melange, a neutral UI font, a bespoke script based on Sam's actual handwriting, and a warm, earthy green palette kept from before but given a proper system. Taglines: "Get the doing done.", "granola the notes.", "Being present is a power move.", "Granola is not for breakfast."
