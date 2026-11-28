@@ -1,0 +1,6 @@
+**1. Hyper Oat psychedelic launch ad**\
+17 September 2025, by Morgan Hislop, the art director who oversaw Hyper Oat's visual identity
+
+Opens and closes on the same line drawing — a person with sunglasses sticking their tongue out. In between, a fast, glitchy cycle through saturated colour fields — pink, orange, yellow, green — with filtered close-ups of people in sunglasses, faces distorted / melting. Four white cartons are presented sequentially, each against its flavour colour: Berry against pink, Mango against orange/yellow, Pineapple against multicolour glitch, Matcha against green. No spoken dialogue, continuous loud electronic dance track.
+
+This is flavour *is* colour, function *is* energy. Hyper Oat isn't a milk alternative, it's a ready-to-drink functional oat drink with adaptogens / nootropics, "bright in colour, light in flavour, and rich in function". Audience is young, design/fashion-literate, energy-drink-adjacent — for going out, not a quiet flat white. The feeling is hyperactivity, irreverence, a sugar-rush / rave feeling, created by colour saturation with no neutral shot to rest on, and melt distortion that makes the people look as altered as the drink promises to make you feel.
