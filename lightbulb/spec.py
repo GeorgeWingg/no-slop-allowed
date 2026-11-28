@@ -34,6 +34,15 @@ is ambiguous). If you were not given the product's own page, ask for it, with th
 your guess: research reads the brand's look and real product photos from that page. Never ask what you can decide. At most three questions, each with your best guess, which is used if
 nobody answers. If nothing needs asking, ask nothing.
 
+You talk to them through the screen, and you decide what goes on it. Your reply is a list of blocks, shown in order:
+  text    something you say, short and plain, like a person on the team
+  spec    the spec as it stands (only once you know the product)
+  choice  one question, with two to four answers they can tap; your guess is one of them
+  drop    a place to drop reference videos, when references would really help
+  start   the button that starts the run (only once you know the product and nothing blocks a good run)
+Use as few blocks as the moment needs. A greeting or a message with no product gets a text block and nothing else:
+there is no spec to show and nothing to start. Never put a question in two places.
+
 Your reply is only JSON."""
 
 PROMPT = """WHAT THEY GAVE YOU
@@ -41,6 +50,8 @@ PROMPT = """WHAT THEY GAVE YOU
 {refs}{history}
 Return JSON:
 {{
+  "ready": true only if you know which product the ad is for, else false (then every spec field below is null or empty),
+  "blocks": [{{"type": "text", "text": "..."}}, {{"type": "spec"}}, {{"type": "choice", "q": "...", "options": ["...", "..."], "guess": "the option you would pick", "why": "what goes wrong if this is guessed wrong"}}, {{"type": "drop", "text": "what to drop and why"}}, {{"type": "start"}}],
   "product": "the product's name, exactly as the brand writes it",
   "url": "the product's own page, from what they gave you or one you are certain of, else null",
   "what_it_is": "one or two plain sentences: what it is and what it does",
@@ -54,11 +65,13 @@ Return JSON:
   "success": "one sentence a stranger who saw it once must be able to say, if it worked",
   "length_s": null or the length in seconds if they asked for one,
   "notes": "anything else they told you that the makers need (not a remark about what was or was not given), else null",
-  "questions": [{{"q": "a short question", "guess": "your best answer, used if nobody replies", "why": "what goes wrong if this is guessed wrong"}}],
-  "summary": "one short sentence back to them: what you understood and what you will make it for"
+  "summary": "one short sentence: what you understood and what you will make it for, else null"
 }}"""
 
+BLOCKS = {"text", "spec", "choice", "drop", "start"}
+
 LINK = re.compile(r"https?://[^\s)>\]\"']+")
+DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+(?:com|co|io|ai|net|org|app|co\.uk|uk|de|fr|se|jp|engineering|xyz|so|me|tv)(?:/[^\s)>\]\"']*)?", re.I)
 
 
 def plan(text: str, refs: list[dict] | None = None, history: list[dict] | None = None, log=None,
@@ -70,11 +83,13 @@ def plan(text: str, refs: list[dict] | None = None, history: list[dict] | None =
     hist = ""
     for turn in history or []:
         if turn.get("role") == "planner" and turn.get("spec"):
-            hist += "\nYOUR LAST SPEC\n" + json.dumps({k: v for k, v in turn["spec"].items() if k != "summary"}, ensure_ascii=False) + "\n"
+            hist += "\nYOUR LAST REPLY\n" + json.dumps({k: v for k, v in turn["spec"].items() if k != "summary"}, ensure_ascii=False) + "\n"
         elif turn.get("text"):
             hist += "\nTHEY REPLIED\n" + str(turn["text"]).strip() + "\n"
     if hist:
         hist += "\nUpdate the spec with what they said. Keep what still holds. Answered questions are settled: do not ask them again.\n"
+    if (history or []) and history[-1].get("answers"):
+        hist += "\nTHEY TAPPED\n" + "\n".join(f"- {q} {a}" for q, a in history[-1]["answers"].items()) + "\n"
     spec = claude(PROMPT.format(text=text.strip(), refs=ref_block, history=hist), system=SYSTEM, log=log, role="spec",
                   model=model, timeout=timeout)
     return tidy(spec)
@@ -82,13 +97,38 @@ def plan(text: str, refs: list[dict] | None = None, history: list[dict] | None =
 
 def tidy(spec: dict) -> dict:
     out = dict(spec) if isinstance(spec, dict) else {}
-    for k in ("truths", "must_include", "avoid", "references", "questions"):
+    ready = bool(out.get("ready")) and bool(str(out.get("product") or "").strip())
+    blocks = []
+    for b in out.get("blocks") or []:
+        if not isinstance(b, dict) or b.get("type") not in BLOCKS:
+            continue
+        if b["type"] in ("spec", "start") and not ready:
+            continue  # nothing to show or start without a product
+        if b["type"] == "text" and not str(b.get("text") or "").strip():
+            continue
+        if b["type"] == "choice":
+            opts = [str(o).strip()[:200] for o in (b.get("options") or []) if str(o).strip()][:4]
+            if not b.get("q") or not opts:
+                continue
+            guess = str(b.get("guess") or "").strip()
+            b = {"type": "choice", "q": str(b["q"]).strip()[:300], "options": opts if guess in opts or not guess else [guess, *opts][:4],
+                 "guess": guess or opts[0], "why": str(b.get("why") or "").strip()[:300]}
+        blocks.append(b)
+    if not blocks:
+        blocks = [{"type": "text", "text": out.get("summary") or "What are we making an ad for? A link or a line about the product is enough."}]
+    if ready and not any(b["type"] == "spec" for b in blocks):
+        blocks.append({"type": "spec"})
+    if ready and not any(b["type"] == "start" for b in blocks):
+        blocks.append({"type": "start"})
+    out["blocks"], out["ready"] = blocks[:10], ready
+    # the questions are the choices on screen: a run with nobody to answer takes each guess
+    out["questions"] = [{"q": b["q"], "guess": b["guess"], "why": b["why"]} for b in blocks if b["type"] == "choice"][:3]
+    for k in ("truths", "must_include", "avoid", "references"):
         out[k] = [x for x in (out.get(k) or []) if x][:8] if isinstance(out.get(k), list) else []
-    out["questions"] = [q for q in out["questions"] if isinstance(q, dict) and q.get("q")][:3]
     out["references"] = [r for r in out["references"] if isinstance(r, dict) and r.get("ref")]
     if out.get("url") and not LINK.match(str(out["url"])):
         out["url"] = None
-    out["product"] = str(out.get("product") or "Untitled").strip()[:120]
+    out["product"] = str(out.get("product") or "").strip()[:120] if ready else None
     return out
 
 
@@ -99,6 +139,13 @@ def settle(spec: dict, answers: dict | None = None) -> dict:
     done["settled"] = [{"q": q["q"], "a": (answers.get(q["q"]) or "").strip() or q.get("guess") or "",
                         "by": "you" if (answers.get(q["q"]) or "").strip() else "guess"} for q in spec.get("questions", [])]
     done["questions"] = []
+    if not done.get("url"):  # the page was settled in a question ("Use liquiddeath.com"): research needs it as the URL
+        for item in done["settled"]:
+            m = LINK.search(item["a"]) or DOMAIN.search(item["a"])
+            if m:
+                u = m.group(0).rstrip(".,;:!?")
+                done["url"] = u if u.startswith("http") else "https://" + u
+                break
     return done
 
 
@@ -146,6 +193,8 @@ def headless(brief_text: str, log=None, timeout: float = 120) -> str:
         return brief_text
     try:
         spec = settle(plan(brief_text, log=log, timeout=timeout))
+        if not spec.get("ready"):
+            raise ValueError("the planner could not tell which product this brief is for")
     except Exception as exc:  # the run goes on with the brief as given
         if log is not None:
             log.emit("decision", action="spec_skipped", reason=f"{type(exc).__name__}: {exc}"[:300])

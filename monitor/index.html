@@ -29,13 +29,13 @@ body > header, body > main, body > #tlwrap { grid-column: 2; }
 /* threads: every run, grouped by brief, newest first */
 /* The panel is a 264px sheet pinned to the right edge of a column that grows from 0, so it pulls out from the left
    while the page makes room at the same speed. The one toggle button is fixed to the window and never moves. */
-:root { --side: 264px; --slide: 240ms cubic-bezier(.3, .7, .2, 1); }
+:root { --top: 68px; --side: 264px; --slide: 240ms cubic-bezier(.3, .7, .2, 1); }
 #threads { grid-column: 1; grid-row: 1 / -1; width: var(--side); background: #1D2023; color: #E6E9E6; position: relative; overflow: hidden;
   min-height: 0; transition: width var(--slide), visibility 0s; }
 body.nothreads #threads { width: 0; visibility: hidden; transition: width var(--slide), visibility 0s linear 240ms; }
 .th-sheet { position: absolute; top: 0; bottom: 0; right: 0; width: var(--side); display: flex; flex-direction: column; }
-.th-head { height: 52px; flex: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; padding: 0 12px; }
-.newbtn { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 6px; color: #E6E9E6; font-size: 14px; }
+.th-head { height: var(--top); flex: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; padding: 0 12px; }
+.newbtn { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 6px; color: #E6E9E6; font-size: 14px; line-height: 26px; }
 .newbtn:hover, body.composing .newbtn { background: #2A2E32; }
 .newbtn i { font: 400 20px/1 var(--text); margin-top: -2px; }
 
@@ -57,11 +57,22 @@ body.composing > main, body.composing > #tlwrap, body.composing #clock { display
 .cx-spec dl { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 7px 14px; margin: 0; }
 .cx-spec dt { color: var(--soft); } .cx-spec dd { margin: 0; }
 .cx-spec ul { margin: 0; padding-left: 18px; } .cx-spec li { margin: 2px 0; }
+.cx-msg.planner { display: flex; flex-direction: column; gap: 12px; }
+.cx-msg.planner > p { margin: 0; }
+.cx-choice { display: grid; gap: 4px; }
+.cx-choice b { font-weight: 600; } .cx-choice small { color: var(--soft); }
+.cx-choice .opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.opt { border: 1px solid #C3C8C3; background: var(--paper); border-radius: 999px; padding: 5px 13px; font-size: 14px; }
+.opt:hover:not(:disabled) { border-color: var(--ink); }
+.opt[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.opt:disabled { cursor: default; opacity: .6; } .opt:disabled[aria-pressed="true"] { opacity: 1; }
+.cx-drop { border: 1.5px dashed #AEB5B0; border-radius: 10px; padding: 14px 16px; display: grid; gap: 2px; }
+.cx-drop small { color: var(--soft); }
 .cx-q { margin-top: 14px; display: grid; gap: 10px; }
 .cx-q label { display: grid; gap: 4px; }
 .cx-q label b { font-weight: 600; } .cx-q label small { color: var(--soft); }
 .cx-q input { font: inherit; padding: 6px 10px; border: 1px solid #C3C8C3; border-radius: 5px; background: #fff; color: var(--ink); }
-.cx-go { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.cx-go { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .cx-go small { color: var(--soft); }
 .btn { background: var(--ink); color: var(--paper); border-radius: 6px; padding: 8px 16px; font-weight: 600; }
 .btn:disabled { opacity: .45; cursor: default; }
@@ -85,7 +96,7 @@ body.composing > main, body.composing > #tlwrap, body.composing #clock { display
 .thinking::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.2s steps(4) infinite; }
 @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
 .th-list { overflow-y: auto; padding: 0 8px 16px; flex: 1; min-height: 0; }
-#sidebtn { position: fixed; left: 14px; top: 21px; z-index: 30; color: #E6E9E6; transition: color var(--slide); }
+#sidebtn { position: fixed; left: 14px; top: calc((var(--top) - 26px) / 2); z-index: 30; color: #E6E9E6; transition: color var(--slide); }
 body.nothreads #sidebtn { color: var(--ink); }
 body.booting #threads, body.booting #sidebtn, body.booting header { transition: none; }
 .th-group { margin-top: 14px; }
@@ -114,7 +125,7 @@ a { color: inherit; }
 .num { font-family: var(--num); font-variant-numeric: tabular-nums; }
 
 /* ---------- top bar ---------- */
-header { display: flex; align-items: center; gap: 20px; padding: 10px 18px; border-bottom: 1px solid var(--rule); transition: padding-left var(--slide); }
+header { display: flex; align-items: center; gap: 20px; padding: 0 18px; height: var(--top); box-sizing: border-box; border-bottom: 1px solid var(--rule); transition: padding-left var(--slide); }
 body.nothreads header { padding-left: 58px; }
 .mark { font-weight: 600; font-size: 16px; white-space: nowrap; }
 .runs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
@@ -122,7 +133,7 @@ body.nothreads header { padding-left: 58px; }
 .clock .t { font: 700 40px/1 var(--num); font-variant-numeric: tabular-nums; }
 .clock .of { font: 700 22px/1 var(--num); color: var(--soft); }
 .clock.over .t { color: var(--cut); }
-.status { white-space: normal; line-height: 1.25; text-align: right; }
+.status { white-space: normal; line-height: 1.25; text-align: right; max-width: 46ch; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .status small { display: block; color: var(--soft); font-size: 12px; }
 
 /* ---------- main: tree + inspector ---------- */
@@ -491,17 +502,32 @@ $("threads").addEventListener("transitionend", (e) => {
 
 function renderClock() {
   const st = ui.st; if (!st) return;
-  const el = elapsedNow(), over = st.deadline_s && el > st.deadline_s;
-  const judged = st.cuts.filter((c) => c.score != null).length, busy = st.workers.filter((w) => !w.finished && !w.stalled).length;
+  const el = elapsedNow(), limit = st.deadline_s, over = limit && el > limit;
+  const judged = st.cuts.filter((c) => c.score != null && c.phase === "judged");
+  const best = judged.filter((c) => c.correct).sort((a, b) => b.score - a.score)[0];
   const stage = (st.stages.filter((s) => s.end == null).pop() || {}).name;
-  const word = { research: "Researching the brand", task: "Setting up the task", investigate: `${busy} of ${st.workers.length} agents working`, collect: "Picking the final cut" }[stage] || "Running";
-  let line, sub;
-  if (ui.lost) { line = "Lost connection to the monitor"; sub = `Last update ${mmss((Date.now() - ui.fetched) / 1000)} ago. Start monitor/server.py again.`; }
-  else if (st.status === "running") { line = word; sub = `${judged} cut${judged === 1 ? "" : "s"} judged` + (st.deadline_s ? (over ? `, ${mmss(el - st.deadline_s)} over its time limit` : `, ${mmss(st.deadline_s - el)} left before the agents stop`) : ""); }
-  else if (st.status === "done") { line = st.final ? "Finished, final cut chosen" : "Finished"; sub = `${judged} cuts judged across ${st.workers.length} agents` + (st.cost && st.cost.usd ? `, $${st.cost.usd.toFixed(2)} of model time` : ""); }
-  else { line = "Stopped before it finished"; sub = "No agent has written anything for over two minutes"; }
-  $("clock").className = "clock" + (over ? " over" : "");
-  put($("clock"), `<div class="status">${esc(line)}<small>${esc(sub)}</small></div><div><span class="t">${mmss(el)}</span>${st.deadline_s ? ` <span class="of" title="The run's time limit: when it runs out the agents stop and the best cut so far is used">of ${mmss(st.deadline_s)}</span>` : ""}</div>`);
+  const live = st.workers.filter((w) => !w.finished && !w.stalled);
+  const doing = {};  // what the agents are doing right now, counted
+  for (const w of live) { const s = (w.lane || [])[w.lane.length - 1]; const k = s ? (KIND[s.kind] || nice(s.kind)).toLowerCase() : "starting"; doing[k] = (doing[k] || 0) + 1; }
+  const now = Object.entries(doing).map(([k, n]) => `${n} ${k}`).join(", ");
+  const bestLine = best ? `Best so far ${score(best.score)}, ${best.idea_title}` : null;
+  let line, sub, big, of = "";
+  if (ui.lost) { line = "Lost connection to the monitor"; sub = `Last update ${mmss((Date.now() - ui.fetched) / 1000)} ago. Start monitor/server.py again.`; big = mmss(el); }
+  else if (st.status === "running") {
+    if (stage === "research") { line = "Researching the brand"; sub = "Reading the site, finding real product photos and the brand's own ads"; }
+    else if (stage === "task") { line = "Giving each agent a starting point"; sub = "A format, a product truth and one rule each"; }
+    else if (stage === "collect") { line = "Picking the final cut"; sub = bestLine || "From every cut that passed the checks"; }
+    else { line = bestLine || (judged.length ? "No cut has passed the checks yet" : "No cut judged yet"); sub = (now ? now : "Agents starting") + (judged.length ? `. ${judged.length} cut${judged.length === 1 ? "" : "s"} judged` : el < 240 ? ". First cuts usually land about 4 minutes in" : ""); }
+    big = limit ? (over ? "+" + mmss(el - limit) : mmss(limit - el)) : mmss(el);
+    of = limit ? (over ? "over the limit" : "left") : "";
+  } else if (st.status === "done") {
+    const fin = st.final ? cutById(st.winner) : null;
+    line = fin ? `Final cut ${score(fin.score)}, ${fin.idea_title}` : "Finished without a cut that passed";
+    sub = `${judged.length} cuts judged by ${st.workers.length} agents` + (st.cost && st.cost.usd ? `, $${st.cost.usd.toFixed(2)} of model time` : "");
+    big = mmss(el); of = limit ? `of ${mmss(limit)}` : "";
+  } else { line = "Stopped before it finished"; sub = bestLine ? `${bestLine}. No agent has written anything for over two minutes` : "No agent has written anything for over two minutes"; big = mmss(el); of = limit ? `of ${mmss(limit)}` : ""; }
+  $("clock").className = "clock" + (over && st.status === "running" ? " over" : "");
+  put($("clock"), `<div class="status">${esc(line)}<small>${esc(sub)}</small></div><div title="${limit ? `This run's time limit is ${mmss(limit)}. When it runs out the agents stop and the best cut so far is used.` : ""}"><span class="t">${big}</span>${of ? ` <span class="of">${of}</span>` : ""}</div>`);
 }
 
 // ---------- new run ----------
@@ -525,24 +551,35 @@ function specHtml(sp) {
     list("Product truths to show", sp.truths) + row("How the brand talks", sp.tone) + list("Must include", sp.must_include) + list("Avoid", sp.avoid) +
     list("Reference ads", sp.references) + row("A stranger should say", sp.success) + row("Length", sp.length_s ? sp.length_s + " seconds" : "") + row("Also", sp.notes) + `</dl></div>`;
 }
+function blockHtml(b, sp, live) {
+  if (b.type === "text") return `<p>${esc(b.text)}</p>`;
+  if (b.type === "spec") return sp.product ? specHtml(sp) : "";
+  if (b.type === "choice") {
+    const pick = live ? cx.answers[b.q] ?? b.guess : b.answer ?? b.guess;
+    return `<div class="cx-choice"><b>${esc(b.q)}</b>${b.why ? `<small>${esc(b.why)}</small>` : ""}<div class="opts">` +
+      b.options.map((o) => `<button type="button" class="opt" ${live ? `data-q="${esc(b.q)}" data-opt="${esc(o)}"` : "disabled"} aria-pressed="${o === pick}">${esc(o)}</button>`).join("") + `</div></div>`;
+  }
+  if (b.type === "drop") return `<div class="cx-drop">${esc(b.text || "Drop reference ads here")}<small>Drop video files anywhere on this page, or paste links in your reply.</small></div>`;
+  if (b.type === "start") return live ? `<div class="cx-go"><button class="btn" type="button" id="cxstart">Start run</button><small>${cx.agents} agents for ${cx.minutes} minutes. Written to briefs/${esc(slugOf(sp.product))}.md, then run.py, the same as a hidden brief.</small></div>` : "";
+  return "";
+}
 function renderCx() {
   $("cxintro").style.display = cx.history.length ? "none" : "";
   const lastPlanner = cx.history.map((t) => t.role).lastIndexOf("planner");
   put($("cxthread"), cx.history.map((t, i) => {
     if (t.role === "you") return `<div class="cx-msg you">${esc(t.text)}${t.refs && t.refs.length ? `<div class="refs">${t.refs.map((r) => esc(r.name)).join(", ")}</div>` : ""}</div>`;
     if (t.error) return `<div class="cx-msg planner error">${esc(t.error)}</div>`;
-    const sp = t.spec, live = i === lastPlanner;
-    const qs = live && sp.questions.length ? `<div class="cx-q">${sp.questions.map((q) => `<label><b>${esc(q.q)}</b><small>${esc(q.why || "")}</small><input data-q="${esc(q.q)}" value="${esc(cx.answers[q.q] ?? q.guess ?? "")}"></label>`).join("")}</div>` : "";
-    const go = live ? `<div class="cx-go"><button class="btn" type="button" id="cxstart">Start run</button><small>${cx.agents} agents for ${cx.minutes} minutes, written to briefs/${esc(slugOf(sp.product))}.md</small></div>` : "";
-    return `<div class="cx-msg planner"><p>${esc(sp.summary || "Here is the spec.")}</p>${specHtml(sp)}${qs}${go}</div>`;
-  }).join("") + (cx.busy ? `<div class="cx-msg planner"><p class="thinking">${cx.busy === "start" ? "Writing the brief and starting the run" : "Planning"}</p></div>` : ""));
+    const sp = t.spec, live = i === lastPlanner && !cx.busy;
+    const blocks = sp.blocks || [{ type: "text", text: sp.summary || "" }, { type: "spec" }, { type: "start" }];
+    return `<div class="cx-msg planner">${blocks.map((b) => blockHtml(b, sp, live)).join("")}</div>`;
+  }).join("") + (cx.busy ? `<div class="cx-msg planner"><p class="thinking">${cx.busy === "start" ? "Writing the brief and starting the run" : "Thinking"}</p></div>` : ""));
   put($("cxrefs"), cx.refs.map((r, i) => `<span class="chipx ${r.path ? "" : "up"}">${esc(r.name)}${r.path ? "" : ", uploading"}<button type="button" data-unref="${i}" aria-label="Remove ${esc(r.name)}">×</button></span>`).join(""));
   document.querySelectorAll("#cxagents button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.agents) === cx.agents)));
   if (document.activeElement !== $("cxmin")) $("cxmin").value = cx.minutes;
   $("cxest").textContent = estimate();
-  $("cxsend").textContent = cx.history.length ? "Reply" : "Plan";
+  $("cxsend").textContent = cx.history.length ? "Reply" : "Send";
   $("cxsend").disabled = !!cx.busy || cx.refs.some((r) => !r.path);
-  $("cxtext").placeholder = cx.history.length ? "Tell the planner what to change, or start the run" : "EP-133 K.O. II by Teenage Engineering, teenage.engineering/products/ep-133. For people who make beats on the train...";
+  $("cxtext").placeholder = cx.history.length ? "Reply to the planner" : "Paste a brief, a product link or a rough idea";
   if (cx.history.length) $("composer").scrollTop = $("composer").scrollHeight;
 }
 const slugOf = (name) => (String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "run").slice(0, 40);
@@ -553,19 +590,19 @@ async function sendCx() {
   const refs = cx.refs.filter((r) => r.path);
   const first = !cx.history.length;
   if (first) cx.text = text;
-  cx.history.push({ role: "you", text, refs });
-  readAnswers();
-  const answered = cx.spec ? cx.spec.questions.map((q) => `${q.q} ${cx.answers[q.q] ?? q.guess}`).join("\n") : "";
+  const answers = {};
+  if (cx.spec) for (const b of cx.spec.blocks || []) if (b.type === "choice") { b.answer = cx.answers[b.q] ?? b.guess; answers[b.q] = b.answer; }
+  cx.history.push({ role: "you", text, refs, answers });
   $("cxtext").value = ""; cx.busy = "plan"; renderCx(); saveCx();
   try {
-    const body = { text: cx.text, refs, history: first ? [] : cx.history.slice(0, -1).concat([{ role: "you", text: (answered ? answered + "\n" : "") + text }]) };
+    const body = { text: cx.text, refs, history: first ? [] : cx.history.map((t) => (t.role === "planner" ? { role: "planner", spec: t.spec } : { role: "you", text: t.text, answers: t.answers })) };
     const sp = await post("/api/plan", body);
     if (sp.error) throw new Error(sp.error);
     cx.spec = sp; cx.answers = {}; cx.history.push({ role: "planner", spec: sp });
   } catch (e) { cx.history.push({ role: "planner", error: String(e.message || e) }); }
   cx.busy = false; renderCx(); saveCx();
 }
-function readAnswers() { document.querySelectorAll("#cxthread input[data-q]").forEach((i) => { cx.answers[i.dataset.q] = i.value; }); }
+function readAnswers() {}
 async function startCx() {
   if (cx.busy || !cx.spec) return;
   readAnswers(); cx.busy = "start"; renderCx();
@@ -594,6 +631,7 @@ $("cxmin").addEventListener("change", () => { cx.minutes = Math.max(4, Math.min(
 $("composer").addEventListener("click", (e) => {
   const a = e.target.closest("[data-agents]"); if (a) { cx.agents = Number(a.dataset.agents); renderCx(); saveCx(); return; }
   const u = e.target.closest("[data-unref]"); if (u) { cx.refs.splice(Number(u.dataset.unref), 1); renderCx(); saveCx(); return; }
+  const o = e.target.closest("[data-opt]"); if (o) { cx.answers[o.dataset.q] = o.dataset.opt; renderCx(); saveCx(); return; }
   if (e.target.closest("#cxstart")) startCx();
 });
 $("composer").addEventListener("input", (e) => { if (e.target.matches("input[data-q]")) { cx.answers[e.target.dataset.q] = e.target.value; saveCx(); } });
