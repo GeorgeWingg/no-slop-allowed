@@ -205,8 +205,8 @@ def start_run(body: dict) -> dict:
     team = [(str(t.get("agent")), int(t.get("n") or 0)) for t in body.get("team") or [] if isinstance(t, dict)]
     team = [(a, max(0, min(12, n))) for a, n in team if a in TEAM and n > 0]
     agents = sum(n for _, n in team) or int(body.get("agents") or 3)
-    if agents > 16:
-        return {"error": "Sixteen agents at most on this Mac."}
+    if agents > 6:
+        return {"error": "Six agents at most: run.py shares six workers across the runs it starts."}
     minutes = max(15.0, min(60.0, float(body.get("minutes") or 20)))
     settled = sp.settle(sp.tidy(plan), body.get("answers") or {})
     with _launch_lock:
