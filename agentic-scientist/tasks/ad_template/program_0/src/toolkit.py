@@ -229,10 +229,24 @@ def beats(audio: np.ndarray) -> tuple[float, list[float]]:
     return round(60 * rate / lag, 1), [round((phase + k * lag) / rate, 3) for k in range((n - phase) // lag + 1)]
 
 
+def _heard() -> dict:
+    path = MUSIC_DIR / "listened.json"
+    try:
+        return {h["id"]: h for h in json.loads(path.read_text())}
+    except (OSError, ValueError):
+        return {}
+
+
+def heard(track_id: str) -> dict:
+    """What Gemini heard when it listened to this bank track (empty if it has not)."""
+    return _heard().get(track_id, {})
+
+
 def music(track_id: str, seconds: float, start: float | None = None, level: float = 0.8) -> tuple[np.ndarray, float, list[float]]:
     """`seconds` of a real track from the bank -> (audio, bpm, beat times within it).
 
-    start=None picks the most energetic stretch and begins it exactly on a beat. The end fades out.
+    start=None begins where a listener (Gemini) heard the best stretch, on a beat; else the most energetic stretch.
+    The end fades out. tk.heard(track_id) says what that listener heard: sounds_like, bpm, quality 0-3, suits, avoid_for.
     Mix it as the bed of the ad: track = audio.copy(); then tk.place(track, tk.click(), t) for product sounds on top.
     """
     info = next((t for t in tracks() if t["id"] == track_id), None)
@@ -241,9 +255,12 @@ def music(track_id: str, seconds: float, start: float | None = None, level: floa
     full = _decode(MUSIC_DIR / info["file_path"])
     bpm, grid = beats(full[: SR * 90])
     n = int(seconds * SR)
+    candidates = [b for b in grid if b * SR + n < len(full)] or [0.0]
+    heard = _heard().get(track_id) or {}
+    if start is None and heard.get("best_start_s") is not None:   # where a listener said the best stretch begins
+        start = min(candidates, key=lambda b: abs(b - float(heard["best_start_s"])))
     if start is None:
         power = np.cumsum(full.astype(np.float64) ** 2)
-        candidates = [b for b in grid if b * SR + n < len(full)] or [0.0]
         start = max(candidates, key=lambda b: power[int(b * SR) + n - 1] - power[int(b * SR)])
     clip = full[int(start * SR): int(start * SR) + n].copy()
     if len(clip) < n:

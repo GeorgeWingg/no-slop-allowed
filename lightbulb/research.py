@@ -453,7 +453,9 @@ Return JSON:
 }}
 Give 4 to 6 truths, most distinctive first.
 
-MUSIC BANK (real, licensed tracks; pick the 3 that fit how this brand's ads sound, best first; [] if the bank is empty):
+MUSIC BANK (real, licensed tracks; pick the 3 that fit how this brand's ads sound, best first; [] if the bank is empty).
+`heard` is what a listener actually heard (quality 0-3; 3 = a track a design-led brand would choose). Trust it over the
+title and tags, prefer quality 2-3, and never pick a track whose avoid_for describes this brand:
 {music_bank}"""
 
 
@@ -549,6 +551,13 @@ def research(brief: dict, log, deadline, pack: Path | None = None, repo_root: Pa
         bank = [{k: t.get(k) for k in ("id", "genre", "mood", "energy", "archetype", "duration_seconds")}
                 for t in json.loads((music_dir / "tracks.json").read_text()).get("tracks", [])
                 if (music_dir / t.get("file_path", "")).is_file()]
+        heard = {h["id"]: h for h in (json.loads((music_dir / "listened.json").read_text())
+                                       if (music_dir / "listened.json").exists() else [])}
+        for t in bank:   # what Gemini actually heard beats what the title says
+            h = heard.get(t["id"])
+            if h:
+                t.update(heard={k: h.get(k) for k in ("sounds_like", "bpm", "quality", "suits", "avoid_for")})
+        bank.sort(key=lambda t: -((t.get("heard") or {}).get("quality") or 0))
     can_look = bool(got["screenshot"] or got["candidates"])
     look_prompt = (LOOK_PROMPT.format(
         **fmt, clean_note=("\n- site_clean.png: the same page re-rendered with cookie banners and pop-ups hidden. Its layout can "

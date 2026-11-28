@@ -64,7 +64,20 @@ def parse_agents(spec: str, agent: str, model: str, workers: int) -> list[dict]:
     return groups
 
 
-def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: str, seed: int, agents: str = "") -> Path:
+def fit(groups: list[dict], cap: int) -> list[dict]:
+    """Shrink the team to at most `cap` workers: take from the biggest group first, keep every harness while there is room."""
+    groups = [dict(g) for g in groups]
+    while sum(g["workers"] for g in groups) > cap:
+        big = max(groups, key=lambda g: g["workers"])
+        if big["workers"] > 1:
+            big["workers"] -= 1
+        else:
+            groups.pop()          # fewer workers than harnesses: keep the first ones listed
+    return groups
+
+
+def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: str, seed: int, agents: str = "",
+              cap: int = 99) -> Path:
     t0 = time.monotonic()
     slug = Path(brief_path).stem
     out_dir = REPO / "outputs" / slug
@@ -72,7 +85,7 @@ def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: 
         shutil.move(str(out_dir), str(out_dir.with_name(f"{slug}@{time.strftime('%H%M%S')}")))
     log = EventLog(out_dir)
     workers, rounds = COMPUTE[compute]
-    groups = parse_agents(agents, agent, model, workers)
+    groups = fit(parse_agents(agents, agent, model, workers), cap)
     workers = sum(g["workers"] for g in groups)
     deadline_s = minutes * 60
     brief = parse_brief(Path(brief_path))
@@ -98,7 +111,7 @@ def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: 
 
     # 2. Task directory for the Sakana loop
     log.set_stage("task")
-    audio_s = AUDIO_PASS_S if audio_pass.AGY.exists() and not os.environ.get("LIGHTBULB_NO_AUDIO_PASS") else 0
+    audio_s = AUDIO_PASS_S if audio_pass.AGY.exists() and os.environ.get("LIGHTBULB_AUDIO_PASS") else 0   # off: unproven in time (2 tests, no edit)
     loop_s = max(120, deadline_s - (time.monotonic() - t0) - 45 - audio_s)   # then collecting, then Gemini's audio pass
     attempt_s = int(min(loop_s, max(240, loop_s / rounds + 30)))      # one agent attempt: idea already written, make and judge the cut
     task["attempt_minutes"] = round((attempt_s - 30) / 60, 1)
@@ -319,6 +332,46 @@ def music_credits(program_dir: Path) -> list[dict]:
             for t in tracks if isinstance(t, dict) and t.get("id") and t["id"] in code]
 
 
+def summarize(steps: list[dict], winner: dict | None) -> dict:
+    """The story of the run in a few lines, for a reader who has ten seconds: what we learned, what we tried, why this cut won."""
+    by = {st["name"]: st for st in steps}
+    inv, col = by.get("investigate", {}), by.get("collect", {})
+    ideas = {}
+    for x in inv.get("ideas", []):
+        ideas.setdefault(x.get("idea_id") or x.get("id"), x)
+    model_of = {}
+    for a in inv.get("attempts", []):
+        model_of.setdefault(a.get("idea_id"), a.get("agent_model") or a.get("agent"))
+    best = {}
+    for c in col.get("candidates", []):
+        key = (c.get("id") or "").split(":")[0]
+        if c.get("score") is not None and (key not in best or c["score"] > best[key]["score"]):
+            best[key] = c
+    win_id = (winner or {}).get("idea_id")
+    ranked = sorted(best.values(), key=lambda c: -c["score"])
+    def line(c):
+        j = c.get("judge") or {}
+        key = c["id"].split(":")[0]
+        return {"idea": key, "model": model_of.get(key), "score": c["score"],
+                "scores": j.get("scores"), "heard": (j.get("gemini") or {}).get("music_is"),
+                "best_thing": j.get("best_thing"),
+                ("why_it_won" if key == win_id else "why_it_lost"): j.get("biggest_problem") if key != win_id
+                    else f"highest score; {j.get('best_thing') or ''}".strip("; ")}
+    task = (by.get("research", {}).get("outputs") or {}).get("task") or {}
+    return {
+        "researched": {"sources": task.get("research_tiers"), "must_see": task.get("must_see"),
+                       "truths": [t.get("truth") for t in task.get("truths") or [] if isinstance(t, dict)],
+                       "brand_assets": [a.get("file") for a in task.get("assets") or [] if isinstance(a, dict)],
+                       "brand_copy": task.get("copy_bank"), "music_picks": [m.get("id") for m in task.get("music_picks") or []],
+                       "own_ads_studied": [a.get("title") for a in task.get("own_ads") or [] if isinstance(a, dict)]},
+        "ideas_tried": len(ideas) or len(best),
+        "models": sorted({m for m in model_of.values() if m}),
+        "cuts_judged": len(col.get("candidates", [])),
+        "winner": next((line(c) for c in ranked if c["id"].split(":")[0] == win_id), None),
+        "others": [line(c) for c in ranked if c["id"].split(":")[0] != win_id],
+    }
+
+
 def build_traces(out_dir: Path, run_roots, brief_path: str) -> dict:
     """traces.json: our own events plus Sakana's records of every idea and attempt."""
     events = read_events(out_dir)
@@ -340,9 +393,9 @@ def build_traces(out_dir: Path, run_roots, brief_path: str) -> dict:
             "outputs": s_end.get("outputs", {}), "duration_ms": int((s_end.get("seconds") or 0) * 1000),
         }
         if stage == "investigate":
-            step["ideas"] = [dict(x, loop=str(r.parent.name)) for r in run_roots for x in load_jsonl(r / "ideas_history.jsonl")]
-            step["attempts"] = [dict(x, loop=str(r.parent.name)) for r in run_roots for x in load_jsonl(r / "attempts_history.jsonl")]
-            step["shared_memory"] = [dict(x, loop=str(r.parent.name)) for r in run_roots for x in load_jsonl(r / "memory.jsonl")]
+            step["ideas"] = [dict(x, loop=str(r.parent.name)) for r in run_roots for f in [r / "ideas_history.jsonl", *sorted(r.glob("worker_*/ideas_history.jsonl"))] for x in load_jsonl(f)]
+            step["attempts"] = [dict(x, loop=str(r.parent.name)) for r in run_roots for f in [r / "attempts_history.jsonl", *sorted(r.glob("worker_*/attempts_history.jsonl"))] for x in load_jsonl(f)]
+            step["shared_memory"] = [dict(x, loop=str(r.parent.name)) for r in run_roots for f in [r / "memory.jsonl", *sorted(r.glob("worker_*/memory.jsonl"))] for x in load_jsonl(f)]
         if stage == "collect":
             step["candidates"] = [e for e in evs if e["kind"] == "candidate"]
             step["decisions"] = [e for e in evs if e["kind"] == "decision"]
@@ -357,7 +410,7 @@ def build_traces(out_dir: Path, run_roots, brief_path: str) -> dict:
             "finished_at": end.get("ts") or datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "system": "Lightbulb Labs fork of Sakana's Agentic Scientist (agentic-scientist/)",
             "compute": {k: start.get(k) for k in ("compute", "workers", "rounds", "deadline_s", "agent", "model", "seed")},
-            "winner": end.get("winner"), "steps": steps}
+            "winner": end.get("winner"), "summary": summarize(steps, end.get("winner")), "steps": steps}
 
 
 if __name__ == "__main__":
@@ -370,7 +423,11 @@ if __name__ == "__main__":
     p.add_argument("--seed", type=int, default=int(time.time()))
     p.add_argument("--agents", default=os.environ.get("LIGHTBULB_AGENTS", ""),
                    help="the team of workers, e.g. 'claude:sonnet=2,claude:opus=1,antigravity=1'; one Sakana loop per entry")
+    p.add_argument("--max-workers", type=int, default=int(os.environ.get("LIGHTBULB_MAX_WORKERS", "6")),
+                   help="worker agents across ALL briefs at once (memory: each renders video); more briefs = fewer workers each")
     a = p.parse_args()
-    with ThreadPoolExecutor(len(a.briefs)) as pool:  # briefs run side by side
-        for out in pool.map(lambda b: run_brief(b, a.compute, a.minutes, a.agent, a.model, a.seed, a.agents), a.briefs):
+    cap = max(1, a.max_workers // len(a.briefs))
+    print(f"{len(a.briefs)} brief(s) side by side, at most {cap} worker(s) each", file=sys.stderr)
+    with ThreadPoolExecutor(len(a.briefs)) as pool:  # briefs run side by side: they all share one time window
+        for out in pool.map(lambda b: run_brief(b, a.compute, a.minutes, a.agent, a.model, a.seed, a.agents, cap), a.briefs):
             print(f"{out}/final.mp4" if (out / "final.mp4").exists() else f"{out}: no cut produced", file=sys.stderr)
