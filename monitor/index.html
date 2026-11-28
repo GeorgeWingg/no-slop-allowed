@@ -405,7 +405,7 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
       <div class="cx-refs" id="cxrefs"></div>
       <div class="cx-row">
         <span class="team" id="cxteam" aria-label="The team of agents"></span>
-        Minutes <input id="cxmin" type="number" min="4" max="60" step="1" value="18" aria-label="Minutes">
+        Minutes <input id="cxmin" type="number" min="4" max="60" step="1" value="20" aria-label="Minutes">
         <span class="est" id="cxest"></span>
         <button class="btn" id="cxsend">Plan</button>
       </div>
@@ -542,7 +542,7 @@ function renderClock() {
 // ---------- new run ----------
 // The harnesses run.py --agents accepts. One Sakana loop per kind, side by side; the best cut across all of them wins.
 const KINDS = [{ id: "claude:sonnet", name: "Sonnet" }, { id: "claude:opus", name: "Opus" }, { id: "claude:haiku", name: "Haiku" }, { id: "antigravity", name: "Gemini" }];
-const cx = { text: "", refs: [], history: [], spec: null, answers: {}, team: { "claude:sonnet": 2, "claude:opus": 1, "antigravity": 1 }, minutes: 18, busy: false };
+const cx = { text: "", refs: [], history: [], spec: null, answers: {}, team: { "claude:sonnet": 2, "claude:opus": 1, "antigravity": 1 }, minutes: 20, busy: false };
 const teamSize = () => Object.values(cx.team).reduce((a, b) => a + b, 0);
 const teamWords = () => KINDS.filter((k) => cx.team[k.id]).map((k) => `${cx.team[k.id]} ${k.name}`).join(", ");
 try { const saved = JSON.parse(store.get("lb.newrun") || "{}"); delete saved.agents; Object.assign(cx, saved, { busy: false }); if (!cx.team || typeof cx.team !== "object") cx.team = { "claude:sonnet": 3 }; } catch (e) {}
@@ -553,8 +553,11 @@ function compose(on) {
   else { last.current = null; renderRuns(); if (ui.st) { last.tree = null; last.timeline = null; render(); } }
 }
 function estimate() {  // measured: three agents judged 6 to 9 cuts in 7 to 8 minutes, the first about 3 minutes in
-  const a = teamSize(), n = Math.max(0, Math.round(a * (cx.minutes - 3) / 3.2));
-  return a ? `About ${n} cuts judged${a > 6 ? `. ${a} agents share this Mac, so each renders slower` : ""}` : "Pick at least one agent";
+  // research takes about 4 minutes and Gemini's sound pass keeps the last 7, so the agents get what is between
+  const a = teamSize(), loop = cx.minutes - 4 - 7 - 1, n = Math.max(0, Math.round(a * (loop - 1) / 3.2));
+  if (!a) return "Pick at least one agent";
+  if (loop < 6) return `Too short: research and Gemini's sound pass take about 11 of these minutes, leaving the agents ${Math.max(0, loop)}. Give it 20 or more`;
+  return `Agents get about ${loop} minutes, about ${n} cuts judged${a > 6 ? `. ${a} agents share this Mac, so each renders slower` : ""}`;
 }
 function specHtml(sp) {
   const row = (k, v) => (v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : "");
@@ -642,7 +645,7 @@ $("newbtn").addEventListener("click", () => compose(true));
 $("cxbox").addEventListener("submit", (e) => { e.preventDefault(); sendCx(); });
 $("cxtext").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendCx(); } });
 $("cxtext").addEventListener("input", () => { const t = $("cxtext"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, innerHeight * 0.4) + "px"; if (!cx.history.length) { cx.text = t.value; saveCx(); } });
-$("cxmin").addEventListener("change", () => { cx.minutes = Math.max(4, Math.min(60, Math.round(Number($("cxmin").value) || 18))); renderCx(); saveCx(); });
+$("cxmin").addEventListener("change", () => { cx.minutes = Math.max(4, Math.min(60, Math.round(Number($("cxmin").value) || 20))); renderCx(); saveCx(); });
 $("composer").addEventListener("click", (e) => {
   const a = e.target.closest("[data-tm]"); if (a) { const k = a.dataset.tm; cx.team[k] = Math.max(0, Math.min(12, (cx.team[k] || 0) + Number(a.dataset.d))); if (!cx.team[k]) delete cx.team[k]; renderCx(); saveCx(); return; }
   const u = e.target.closest("[data-unref]"); if (u) { cx.refs.splice(Number(u.dataset.unref), 1); renderCx(); saveCx(); return; }
