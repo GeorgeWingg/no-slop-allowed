@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lightbulb Labs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --table: #E3E6E2; --paper: #F5F6F3; --ink: #16191B; --film: #1B1E21; --soft: #5E6662;
+  --bulb: #F5C211; --cut: #D23A1E; --rule: #CDD2CD;
+  --num: "Barlow Condensed", "DIN Condensed", "Arial Narrow", sans-serif;
+  --text: "Inter", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--film); color: var(--ink); font: 400 18px/1.45 var(--text); overflow: hidden; }
+.deck { position: fixed; inset: 0; display: grid; place-items: center; }
+.slide { position: absolute; width: min(100vw, 177.78vh); height: min(56.25vw, 100vh); background: var(--table); padding: 6.5% 7.5%;
+  display: flex; flex-direction: column; justify-content: center; opacity: 0; pointer-events: none; transition: opacity .35s ease; font-size: min(1.6vw, 2.85vh); }
+.slide.on { opacity: 1; pointer-events: auto; }
+.slide.dark { background: var(--ink); color: var(--paper); }
+h1 { font: 700 4.6em/0.95 var(--num); letter-spacing: -0.01em; margin: 0 0 0.35em; }
+h2 { font: 700 2.9em/1 var(--num); margin: 0 0 0.6em; }
+p { margin: 0 0 0.6em; max-width: 46em; }
+.lede { font-size: 1.45em; line-height: 1.35; max-width: 32em; }
+.soft { color: var(--soft); } .dark .soft { color: #A9B0AC; }
+.bulb { color: var(--bulb); }
+
+/* 2: the pipeline */
+.flow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.9em; align-items: stretch; margin-top: 0.4em; }
+.step { background: var(--paper); border-radius: 0.45em; padding: 0.9em 0.95em; position: relative; }
+.step b { display: block; font: 700 1.55em/1 var(--num); margin-bottom: 0.4em; }
+.step span { font-size: 0.82em; line-height: 1.4; display: block; color: #2F3532; }
+.step:not(:last-child)::after { content: ""; position: absolute; right: -0.75em; top: 50%; width: 0.6em; height: 0.6em; border-top: 2px solid var(--ink); border-right: 2px solid var(--ink); transform: translateY(-50%) rotate(45deg); }
+.step.loop { background: var(--ink); color: var(--paper); } .step.loop span { color: #C9CEC9; }
+.step.best { background: var(--bulb); }
+.loopnote { margin-top: 1.2em; font-size: 0.95em; color: var(--soft); max-width: 52em; }
+
+/* 3: the judge */
+.cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2em; margin-top: 0.3em; }
+.col { border-top: 3px solid var(--ink); padding-top: 0.8em; }
+.col b { display: block; font: 700 1.6em/1.05 var(--num); margin-bottom: 0.4em; }
+.col p { font-size: 0.95em; }
+
+/* 4: rules */
+.rules { display: grid; gap: 0.9em; margin-top: 0.2em; }
+.rule { display: grid; grid-template-columns: 11em 1fr; gap: 1.4em; align-items: baseline; border-top: 1px solid #3A3F44; padding-top: 0.8em; }
+.rule b { font: 700 1.9em/1 var(--num); color: var(--bulb); }
+.rule span { font-size: 1.15em; }
+
+/* 6: hidden briefs */
+.briefs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1em; margin: 0.4em 0 1em; }
+.brief { background: var(--paper); border-radius: 0.45em; padding: 1em 1.1em; }
+.brief b { font: 700 2.2em/1 var(--num); display: block; }
+.brief span { color: var(--soft); font-size: 0.9em; }
+
+.count { position: fixed; right: 16px; bottom: 12px; font: 600 14px/1 var(--num); color: #8D9590; letter-spacing: .04em; }
+@media (prefers-reduced-motion: reduce) { .slide { transition: none; } }
+</style>
+</head>
+<body>
+<main class="deck" id="deck">
+
+  <section class="slide dark on" aria-label="Lightbulb Labs">
+    <h1>Lightbulb <span class="bulb">Labs</span></h1>
+    <p class="lede">A fork of Sakana AI's Agentic Scientist, turned from writing papers to making ads.</p>
+    <p class="lede soft">Every step is a coding agent.</p>
+  </section>
+
+  <section class="slide" aria-label="Brief to best cut">
+    <h2>Brief in, best cut out</h2>
+    <div class="flow">
+      <div class="step"><b>Spec</b><span>The brief becomes a spec. A planner asks only what it can't decide, and answers its own questions when nobody is there.</span></div>
+      <div class="step"><b>Research</b><span>The real brand page, real product photos, the brand's own copy, measured colours, how its own ads are built. Finds the page if there's no link.</span></div>
+      <div class="step"><b>Motion bank</b><span>fal Seedance puts a real hand on the real product photo.</span></div>
+      <div class="step loop"><b>Sakana loop</b><span>A mixed team of Claude Sonnet and Opus workers, each dealt a different direction from real reference ads.</span></div>
+      <div class="step best"><b>Best cut</b><span>The highest score across every worker and every version.</span></div>
+    </div>
+    <p class="loopnote">Inside the loop each worker writes a program that cuts the ad, gets it judged, reads the verdict and tries again.</p>
+  </section>
+
+  <section class="slide" aria-label="The judge has eyes and ears">
+    <h2>The judge has eyes and ears</h2>
+    <div class="cols">
+      <div class="col"><b>Scripted gates</b><p>Vertical, the right length, audible sound, a picture that moves. Fail one and the cut scores zero.</p></div>
+      <div class="col"><b>Claude looks</b><p>Scores the frames against the brand's own page: does it look like the brand made it, is the product the real one, is every word the brand's own.</p></div>
+      <div class="col"><b>Gemini listens</b><p>Through Antigravity it watches each cut with sound and scores music, sync and motion. It also listened to the whole music bank.</p></div>
+    </div>
+  </section>
+
+  <section class="slide dark" aria-label="Real, not slop">
+    <h2>Real, not slop</h2>
+    <div class="rules">
+      <div class="rule"><b>Product</b><span>Always the brand's own photograph. Never redrawn.</span></div>
+      <div class="rule"><b>Music</b><span>Only real, licensed tracks.</span></div>
+      <div class="rule"><b>Copy</b><span>Only the brand's own lines.</span></div>
+    </div>
+  </section>
+
+  <section class="slide" aria-label="Every decision is traced">
+    <h2>Every decision is traced</h2>
+    <p class="lede">traces.json records every step, prompt, tool call and score.</p>
+    <p class="lede">The live monitor shows the run as it happens: the idea tree, each agent's timeline, and notes pinned to the second of the cut they're about.</p>
+  </section>
+
+  <section class="slide" aria-label="Hidden briefs">
+    <h2>The hidden briefs</h2>
+    <div class="briefs">
+      <div class="brief"><b>Louis Vuitton</b><span>18 minutes</span></div>
+      <div class="brief"><b>No Slop Allowed</b><span>18 minutes</span></div>
+      <div class="brief"><b>Drake</b><span>18 minutes</span></div>
+    </div>
+    <p class="lede soft">Same command for each, no hand edits.</p>
+  </section>
+
+</main>
+<div class="count" id="count" aria-live="polite"></div>
+<script>
+const slides = [...document.querySelectorAll(".slide")];
+let i = 0;
+function show(n) {
+  i = Math.max(0, Math.min(slides.length - 1, n));
+  slides.forEach((s, k) => s.classList.toggle("on", k === i));
+  document.getElementById("count").textContent = `${i + 1} / ${slides.length}`;
+}
+document.addEventListener("keydown", (e) => {
+  if (["ArrowRight", "ArrowDown", "PageDown", " "].includes(e.key)) { e.preventDefault(); show(i + 1); }
+  if (["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key)) { e.preventDefault(); show(i - 1); }
+  if (e.key === "Home") show(0);
+  if (e.key === "End") show(slides.length - 1);
+});
+document.getElementById("deck").addEventListener("click", (e) => show(e.clientX > innerWidth / 2 ? i + 1 : i - 1));
+show(0);
+</script>
+</body>
+</html>
