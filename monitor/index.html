@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lightbulb Labs monitor</title>
+<style>
+:root {
+  --table: #E3E6E2;      /* the lightbox the work sits on */
+  --paper: #F5F6F3;
+  --ink: #16191B;
+  --soft: #646B68;
+  --rule: #C8CDC8;
+  --film: #1B1E21;
+  --film-2: #2C3135;
+  --bulb: #F5C211;       /* now, live, best */
+  --cut: #D23A1E;        /* deadline, failures */
+  --idea: #B7C6CE;
+  --num: "DIN Condensed", "DIN Alternate", "Avenir Next Condensed", "Helvetica Neue", sans-serif;
+  --text: "Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--table); color: var(--ink); font: 14px/1.45 var(--text); display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+h2 { font: 600 13px/1.3 var(--text); color: var(--soft); margin: 18px 0 6px; }
+h2:first-child { margin-top: 0; }
+p { margin: 0 0 8px; }
+a { color: inherit; }
+.num { font-family: var(--num); font-variant-numeric: tabular-nums; }
+
+/* ---------- top bar ---------- */
+header { display: flex; align-items: center; gap: 20px; padding: 10px 18px; border-bottom: 1px solid var(--rule); }
+.mark { font-weight: 600; font-size: 16px; white-space: nowrap; }
+.runs { display: flex; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; }
+.run { padding: 5px 10px; border-radius: 4px; white-space: nowrap; color: var(--soft); display: flex; gap: 8px; align-items: baseline; }
+.run[aria-current="true"] { background: var(--ink); color: var(--paper); }
+.run .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--rule); align-self: center; }
+.run.live .dot { background: var(--bulb); }
+.clock { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; }
+.clock .t { font: 700 40px/1 var(--num); font-variant-numeric: tabular-nums; }
+.clock .of { font: 700 22px/1 var(--num); color: var(--soft); }
+.clock.over .t { color: var(--cut); }
+.status { white-space: normal; line-height: 1.25; text-align: right; }
+.status small { display: block; color: var(--soft); font-size: 12px; }
+
+/* ---------- main: tree + inspector ---------- */
+main { display: grid; grid-template-columns: minmax(0, 1fr) 480px; min-height: 0; }
+#treebox { overflow: auto; position: relative; min-height: 0; }
+#tree { position: relative; transform-origin: 0 0; margin: 0 auto; }
+#tree svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+#tree svg path { fill: none; stroke: #9AA29E; stroke-width: 1.5; }
+#tree svg path.best { stroke: var(--ink); stroke-width: 2.5; }
+#tree svg path.ghost { stroke-dasharray: 4 4; }
+.legend { position: sticky; left: 0; top: 0; z-index: 4; display: flex; gap: 16px; padding: 10px 18px; font-size: 12px; color: var(--soft);
+  background: linear-gradient(var(--table) 70%, transparent); }
+.legend i { display: inline-block; width: 22px; height: 0; border-top: 1.5px solid #9AA29E; vertical-align: middle; margin-right: 6px; }
+.legend i.best { border-top: 2.5px solid var(--ink); }
+.legend i.ghost { border-top-style: dashed; }
+
+.node { position: absolute; background: var(--paper); border-radius: 6px; border: 1px solid var(--rule); padding: 8px 10px; overflow: hidden; }
+.node.sel { box-shadow: 0 0 0 2px var(--ink); }
+.node.root { background: var(--ink); color: var(--paper); border-color: var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 8px; line-height: 1.25; padding: 6px 12px; }
+.node.root small { color: #A9B0AC; }
+.node.worker { background: #D9DDD8; border-color: #D9DDD8; }
+.node .t1 { font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.node .t2 { font-size: 12px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node .live { font-size: 12px; color: #6B5300; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node.live { border-color: var(--bulb); box-shadow: 0 0 0 1px var(--bulb); }
+.node.live.sel { box-shadow: 0 0 0 2px var(--ink); }
+.node.ghost { background: transparent; border-style: dashed; border-color: #A3ABA6; }
+.node.winner { border: 2px solid var(--bulb); }
+.node .pick { position: absolute; inset: 0; z-index: 0; }
+.node > *:not(.pick) { position: relative; z-index: 1; pointer-events: none; }
+.node .vers, .node .vers * { pointer-events: auto; }
+.node .head { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.node .best { font: 700 26px/0.9 var(--num); }
+.tag { display: inline-block; background: var(--bulb); color: var(--ink); font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 2px; white-space: nowrap; }
+.vers { display: flex; gap: 6px; margin-top: 8px; }
+.ver { position: relative; width: 56px; height: 100px; border-radius: 3px; overflow: hidden; background: var(--film); flex: 0 0 auto; }
+.ver img, .ver video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ver .lab { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 4px 2px; color: #fff; font: 700 15px/1 var(--num);
+  background: linear-gradient(transparent, rgba(0,0,0,.8)); display: flex; justify-content: space-between; }
+.ver .lab span { font: 600 10px/15px var(--text); opacity: .8; }
+.ver.fail .lab { background: var(--cut); padding-top: 3px; }
+.ver.sel { outline: 2px solid var(--bulb); outline-offset: 1px; }
+.ver.pending { background: transparent; border: 1px dashed #8D9590; color: var(--soft); font-size: 11px; line-height: 1.2; padding: 6px 4px;
+  display: flex; align-items: flex-end; }
+.ver.pending.on { border-color: var(--bulb); color: #6B5300; }
+
+/* inspector */
+#insp { background: var(--paper); border-left: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; min-width: 0; }
+.player { background: var(--film); height: 46vh; min-height: 260px; display: flex; gap: 8px; justify-content: center; padding: 10px; overflow-x: auto; }
+.player figure { margin: 0; height: 100%; aspect-ratio: 9 / 16; position: relative; flex: 0 0 auto; border-radius: 3px; overflow: hidden; background: #000; }
+.player video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.player figcaption { position: absolute; left: 0; right: 0; bottom: 0; color: #fff; padding: 16px 6px 5px; font: 700 18px/1 var(--num);
+  background: linear-gradient(transparent, rgba(0,0,0,.75)); display: flex; justify-content: space-between; }
+.player .empty { color: #AEB5B0; align-self: center; text-align: center; max-width: 34ch; line-height: 1.5; }
+.player .empty code { color: #fff; }
+.bar { padding: 8px 12px; display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; border-bottom: 1px solid var(--rule); }
+.bar .what { font-weight: 600; line-height: 1.25; min-width: 0; }
+.bar .what small { display: block; font-weight: 400; color: var(--soft); }
+.ctls { display: flex; gap: 6px; }
+.ctl { background: #DDE1DC; border-radius: 4px; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
+.ctl[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.strip { grid-column: 1 / -1; position: relative; height: 46px; background: var(--film); border-radius: 3px; overflow: hidden; cursor: pointer; display: flex; }
+.strip img { height: 100%; flex: 1 1 0; min-width: 0; object-fit: cover; opacity: .9; }
+.strip .hits { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: rgba(0,0,0,.55); }
+.strip .hit { position: absolute; bottom: 0; width: 2px; height: 8px; background: var(--bulb); }
+.strip .gap { position: absolute; bottom: 0; height: 8px; background: var(--cut); opacity: .7; }
+.strip .head { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
+.time { font: 700 16px/1 var(--num); color: var(--soft); }
+.tabsw { min-height: 0; display: flex; flex-direction: column; }
+.tabs { display: flex; gap: 2px; padding: 4px 10px 0; border-bottom: 1px solid var(--rule); overflow-x: auto; }
+.tabs button { padding: 6px 9px 8px; color: var(--soft); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.body { overflow: auto; padding: 14px; flex: 1; min-height: 0; }
+
+.verdict-top { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 10px; }
+.verdict-top .big { font: 700 60px/0.82 var(--num); }
+.verdict-top .of { color: var(--soft); padding-bottom: 4px; }
+.say { background: #E9ECE8; border-radius: 4px; padding: 8px 10px; margin-bottom: 8px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 320px; overflow: auto; }
+.say b { display: block; font-size: 12px; color: var(--soft); font-weight: 600; margin-bottom: 2px; }
+.say.win { background: var(--bulb); } .say.win b { color: var(--ink); }
+.crit { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--rule); }
+.crit .n { font-weight: 600; } .crit .r { grid-column: 1 / -1; color: #3C4240; }
+.pips { display: inline-flex; gap: 3px; align-items: center; }
+.pips i { width: 14px; height: 8px; background: #D2D6D1; border-radius: 1px; } .pips i.on { background: var(--ink); }
+.delta { font: 700 15px/1 var(--num); margin-left: 8px; min-width: 22px; display: inline-block; text-align: right; }
+.delta.up { color: #1F6B45; } .delta.down { color: var(--cut); }
+.check { display: grid; grid-template-columns: 40px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--rule); }
+.check .ok { font-weight: 600; } .check .no { font-weight: 600; color: var(--cut); }
+.check small, .mem small { color: var(--soft); display: block; }
+ol.plan { margin: 0; padding-left: 20px; } ol.plan li { margin-bottom: 6px; }
+.feed .it { overflow-wrap: anywhere; padding: 6px 0; border-top: 1px solid var(--rule); white-space: pre-wrap; word-break: break-word; }
+.feed .it.tool { color: var(--soft); font-size: 12px; }
+.feed .it .ts { font-family: var(--num); color: var(--soft); margin-right: 6px; }
+pre.code { margin: 0; font: 12px/1.5 Menlo, monospace; white-space: pre; overflow: auto; tab-size: 4; }
+dl.kv { display: grid; grid-template-columns: 100px 1fr; gap: 4px 10px; margin: 0 0 8px; } dl.kv dt { color: var(--soft); } dl.kv dd { margin: 0; }
+ul.plain { margin: 0 0 8px; padding-left: 18px; } ul.plain li { margin-bottom: 4px; } ul.plain small { color: var(--soft); }
+.shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .shots img { width: 100%; border-radius: 3px; background: #fff; display: block; }
+details { border-top: 1px solid var(--rule); padding: 6px 0; } summary { cursor: pointer; color: var(--soft); }
+details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Menlo, monospace; margin: 6px 0 0; max-height: 260px; overflow: auto; }
+.mem { padding: 8px 0; border-top: 1px solid var(--rule); }
+
+/* ---------- timeline ---------- */
+#timeline { border-top: 1px solid var(--rule); background: var(--paper); max-height: 28vh; overflow-y: auto; }
+.tl { display: grid; grid-template-columns: 170px minmax(0, 1fr); }
+.tl .lab { padding: 3px 10px 3px 18px; border-bottom: 1px solid #DEE2DD; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.tl .lab b { font-weight: 600; } .tl .lab .on { color: #8A6A00; } .tl .lab .dim { color: var(--soft); }
+.tl .track { position: relative; height: 32px; border-bottom: 1px solid #DEE2DD; border-left: 1px solid var(--rule); }
+.tl .ruler { height: 22px; position: sticky; top: 0; background: var(--paper); z-index: 3; line-height: 18px; }
+.tl .lab.ruler { font-size: 12px; color: var(--soft); }
+.tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid #DADED9; font: 600 13px/22px var(--num); color: var(--soft); padding-left: 4px; }
+.track .grid { position: absolute; top: 0; bottom: 0; border-left: 1px solid #E4E7E3; }
+.clip { position: absolute; top: 4px; height: 24px; border-radius: 3px; overflow: hidden; white-space: nowrap; font-size: 12px; line-height: 24px; padding: 0 6px; min-width: 3px; }
+.clip.stage { background: #D6DAD5; }
+.clip.idea { background: var(--idea); }
+.clip.ver { background: var(--film); color: #fff; display: flex; justify-content: space-between; gap: 6px; padding-right: 0; }
+.clip.ver .sc { font: 700 17px/24px var(--num); padding: 0 6px; }
+.clip.ver .tail { position: absolute; top: 0; bottom: 0; right: 0; background: repeating-linear-gradient(135deg, rgba(255,255,255,.16) 0 3px, transparent 3px 7px); pointer-events: none; }
+.clip.ver.best { background: var(--bulb); color: var(--ink); }
+.clip.ver.best .tail { background: repeating-linear-gradient(135deg, rgba(0,0,0,.14) 0 3px, transparent 3px 7px); }
+.clip.ver.fail { background: var(--cut); }
+.clip.ver.sel { box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px var(--ink); z-index: 2; }
+.clip.wrap { background: #D6DAD5; color: var(--soft); }
+.clip.open::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 3px; background: var(--bulb); animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .clip.open::after { animation: none; } }
+.vline { position: absolute; top: 0; bottom: 0; width: 0; z-index: 2; pointer-events: none; }
+.vline.deadline { border-left: 2px solid var(--cut); }
+.vline.now { border-left: 2px solid var(--bulb); }
+.vline span { position: absolute; top: 2px; left: 4px; font: 600 12px/1.3 var(--text); padding: 0 5px; border-radius: 2px; white-space: nowrap; }
+.vline.deadline span { background: var(--cut); color: #fff; }
+.vline.flip span { left: auto; right: 4px; }
+.vline.now span { background: var(--bulb); color: var(--ink); }
+
+@media (max-width: 1100px) {
+  body { overflow: auto; grid-template-rows: auto auto auto; }
+  main { grid-template-columns: 1fr; }
+  #treebox { height: 70vh; } #insp { border-left: 0; border-top: 1px solid var(--rule); } .body { max-height: 70vh; }
+  header { flex-wrap: wrap; } .clock .t { font-size: 30px; }
+  #timeline { max-height: none; overflow-x: auto; } .tl { min-width: 760px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="mark">Lightbulb Labs</div>
+  <nav class="runs" id="runs" aria-label="Runs"></nav>
+  <div class="clock" id="clock"></div>
+</header>
+<main>
+  <section id="treebox" aria-label="Idea tree">
+    <div class="legend"><span><i></i>Built on</span><span><i class="best"></i>Became the agent's best, so the next idea builds on it</span><span><i class="ghost"></i>Being written now</span></div>
+    <div id="tree"></div>
+  </section>
+  <section id="insp" aria-label="Inspector">
+    <div class="player" id="player"></div>
+    <div class="bar" id="bar"></div>
+    <div class="tabsw"><div class="tabs" id="tabs" role="tablist"></div><div class="body" id="body"></div></div>
+  </section>
+</main>
+<section id="timeline" aria-label="Timeline"></section>
+
+<script>
+"use strict";
+/* The tree follows the rule in Sakana's run inspector (apps/run_inspector GraphPanel.buildTree):
+   starting program -> one branch per worker -> each idea hangs off the idea whose attempt last became
+   that worker's best, since that is the program the new idea starts from. */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const file = (p) => "/file/" + p.split("/").map(encodeURIComponent).join("/");
+const mmss = (s) => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const nice = (s) => { s = String(s || "").replace(/_/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); };
+const score = (x) => (x == null ? "" : (Math.round(x * 10) / 10).toFixed(1));
+
+const ui = { run: null, runs: [], st: null, fetched: 0, cut: null, node: null, follow: true, tab: "Verdict", compare: false, sound: false,
+             log: { path: null, items: [] }, code: { path: null, text: "" } };
+const last = {};
+function put(el, html) { if (last[el.id] !== html) { last[el.id] = html; el.innerHTML = html; return true; } return false; }
+async function getJSON(u) { const r = await fetch(u, { cache: "no-store" }); return r.json(); }
+
+// ---------- data ----------
+async function pollRuns() {
+  try {
+    ui.runs = await getJSON("/api/runs");
+    if (!ui.run && ui.runs.length) pick((ui.runs.find((r) => r.running) || ui.runs[0]).id);
+    renderRuns();
+    if (!ui.runs.length) put($("player"), `<div class="empty">No runs yet. Start one and it appears here on its own:<br><code>python3 run.py briefs/01-ep-133.md</code></div>`);
+  } catch (e) {}
+}
+async function pollRun() {
+  if (!ui.run) return;
+  const id = ui.run;
+  try {
+    const st = await getJSON("/api/run/" + encodeURIComponent(id));
+    if (id !== ui.run || st.error) return;
+    ui.st = st; ui.fetched = Date.now();
+    if (ui.follow) { ui.cut = st.winner || null; const c = cutById(ui.cut); ui.node = c ? ideaKey(c.worker, c.idea) : "root"; }
+    render();
+  } catch (e) {}
+}
+function pick(id) {
+  ui.run = id; ui.st = null; ui.cut = null; ui.node = null; ui.follow = true; ui.compare = false;
+  history.replaceState(null, "", "#" + encodeURIComponent(id));
+  for (const k of Object.keys(last)) delete last[k];
+  pollRun();
+}
+const cutById = (id) => ui.st && ui.st.cuts.find((c) => c.id === id);
+const ideaKey = (w, dir) => `idea:${w}/${dir}`;
+const versionsOf = (w, dir) => ui.st.cuts.filter((x) => x.worker === w && x.idea === dir).sort((a, b) => a.n - b.n);
+const bestCut = (list) => list.filter((c) => c.score != null && c.correct).sort((a, b) => b.score - a.score)[0] || list.filter((c) => c.video).pop() || null;
+function elapsedNow() { const st = ui.st; if (!st) return 0; return st.status === "running" ? st.elapsed + (Date.now() - ui.fetched) / 1000 : st.elapsed; }
+
+// ---------- header ----------
+const shortName = (s) => String(s).replace(/^Teenage Engineering\s+/i, "").slice(0, 28);
+function renderRuns() {
+  put($("runs"), ui.runs.slice(0, 8).map((r) => {
+    const when = new Date(r.started * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return `<button class="run ${r.running ? "live" : ""}" aria-current="${r.id === ui.run}" data-run="${esc(r.id)}" title="Started ${when}"><i class="dot"></i>${esc(shortName(r.product))} <span class="num">${when}</span></button>`;
+  }).join(""));
+}
+function renderClock() {
+  const st = ui.st; if (!st) return;
+  const el = elapsedNow(), over = st.deadline_s && el > st.deadline_s;
+  const judged = st.cuts.filter((c) => c.score != null).length, busy = st.workers.filter((w) => !w.finished).length;
+  const stage = (st.stages.filter((s) => s.end == null).pop() || {}).name;
+  const word = { research: "Researching the brand", task: "Setting up the task", investigate: `${busy} of ${st.workers.length} agents working`, collect: "Picking the final cut" }[stage] || "Running";
+  let line, sub;
+  if (st.status === "running") { line = word; sub = `${judged} cut${judged === 1 ? "" : "s"} judged` + (st.deadline_s ? `, ${mmss(Math.max(0, st.deadline_s - el))} left` : ""); }
+  else if (st.status === "done") { line = st.final ? "Finished, final cut chosen" : "Finished"; sub = `${judged} cuts judged across ${st.workers.length} agents` + (st.cost && st.cost.usd ? `, $${st.cost.usd.toFixed(2)} of model time` : ""); }
+  else { line = "Stopped before it finished"; sub = "No agent has written anything for over two minutes"; }
+  $("clock").className = "clock" + (over ? " over" : "");
+  put($("clock"), `<div class="status">${esc(line)}<small>${esc(sub)}</small></div><div><span class="t">${mmss(el)}</span>${st.deadline_s ? ` <span class="of">of ${mmss(st.deadline_s)}</span>` : ""}</div>`);
+}
+
+// ---------- tree ----------
+const NW = 250, GAP_X = 18, GAP_Y = 34, H = { root: 56, worker: 70, idea: 178, ghost: 70 };
+function buildTree(st) {
+  const nodes = { root: { id: "root", kind: "root", kids: [] } };
+  for (const w of st.workers) {
+    const wk = "worker:" + w.index;
+    nodes[wk] = { id: wk, kind: "worker", w, kids: [], edge: "plain" };
+    nodes.root.kids.push(wk);
+    let best = wk;
+    for (const idea of w.ideas) {
+      const k = ideaKey(w.index, idea.dir);
+      nodes[k] = { id: k, kind: "idea", w, idea, kids: [], edge: idea.best_updated ? "best" : "plain" };
+      nodes[best].kids.push(k);
+      if (idea.best_updated) best = k;
+    }
+    if (!w.finished && /thinking/.test(w.state)) {
+      const g = "ghost:" + w.index;
+      nodes[g] = { id: g, kind: "ghost", w, kids: [], edge: "ghost" };
+      nodes[best].kids.push(g);
+    }
+  }
+  const width = {};
+  const measure = (id) => { const n = nodes[id]; const kw = n.kids.map(measure); width[id] = Math.max(NW, kw.reduce((a, b) => a + b, 0) + GAP_X * Math.max(0, kw.length - 1)); return width[id]; };
+  measure("root");
+  const pos = {};
+  const place = (id, x, y) => {
+    const n = nodes[id], h = H[n.kind];
+    pos[id] = { x: x + width[id] / 2 - NW / 2, y, h };
+    const total = n.kids.reduce((a, k) => a + width[k], 0) + GAP_X * Math.max(0, n.kids.length - 1);
+    let cx = x + (width[id] - total) / 2;
+    for (const k of n.kids) { place(k, cx, y + h + GAP_Y); cx += width[k] + GAP_X; }
+  };
+  place("root", 0, 0);
+  const height = Math.max(...Object.values(pos).map((p) => p.y + p.h));
+  return { nodes, pos, width: width.root, height };
+}
+function renderTree() {
+  const st = ui.st, { nodes, pos, width, height } = buildTree(st);
+  let edges = "", html = "";
+  for (const n of Object.values(nodes)) for (const k of n.kids) {
+    const a = pos[n.id], b = pos[k], x1 = a.x + NW / 2, y1 = a.y + a.h, x2 = b.x + NW / 2, y2 = b.y, my = y1 + GAP_Y / 2;
+    edges += `<path class="${nodes[k].edge}" d="M${x1} ${y1} V${my} H${x2} V${y2}"/>`;
+  }
+  for (const n of Object.values(nodes)) {
+    const p = pos[n.id], style = `left:${p.x}px;top:${p.y}px;width:${NW}px;height:${p.h}px`;
+    if (n.kind === "root") {
+      html += `<div class="node root ${ui.node === "root" ? "sel" : ""}" style="${style}"><button class="pick" data-node="root" aria-label="Brief and starting program"></button>
+        <span><b>Starting program</b><br><small>The baseline every agent copies</small></span><small>Brief</small></div>`;
+    } else if (n.kind === "worker") {
+      const w = n.w, live = !w.finished && st.status === "running";
+      const lastLine = live && w.live.length ? w.live[w.live.length - 1] : null;
+      html += `<div class="node worker ${ui.node === n.id ? "sel" : ""}" style="${style}"><button class="pick" data-node="${n.id}" aria-label="Agent ${w.index}"></button>
+        <div class="head"><b>Agent ${w.index}</b><span class="t2">${esc(live ? nice(w.state) : w.finished ? "Done" : nice(w.state))}</span></div>
+        <div class="t2">${esc(w.seed ? `${nice((w.seed.format || {}).id)}. ${w.seed.constraint}` : "")}</div></div>`;
+    } else if (n.kind === "ghost") {
+      const w = n.w, l = w.live[w.live.length - 1];
+      html += `<div class="node ghost live ${ui.node === n.id ? "sel" : ""}" style="${style}"><button class="pick" data-node="${n.id}" aria-label="Agent ${w.index} is writing an idea"></button>
+        <div class="t1">Writing the next idea</div><div class="live">${esc(l ? (l.kind === "tool" ? `${l.tool}: ${l.text}` : l.text) : "Reading the task and the other agents' notes")}</div></div>`;
+    } else {
+      const w = n.w, idea = n.idea, vers = versionsOf(w.index, idea.dir), b = bestCut(vers), active = idea.active && st.status === "running";
+      const winner = vers.some((v) => v.id === st.winner);
+      const l = active && w.live.length ? w.live[w.live.length - 1] : null;
+      let thumbs = vers.map((v) => {
+        if (v.phase !== "judged") return `<span class="ver pending on">v${v.n} ${esc(v.phase)}</span>`;
+        const img = v.frames && v.frames.length ? `<img src="${file(v.frames[Math.min(3, v.frames.length - 1)])}" alt="" loading="lazy">` : "";
+        return `<button class="ver ${v.correct ? "" : "fail"} ${v.id === ui.cut ? "sel" : ""}" data-cut="${esc(v.id)}" ${v.video ? `data-video="${esc(v.video)}"` : ""} aria-label="Version ${v.n}, ${v.correct ? score(v.score) : "failed"}">${img}<span class="lab"><span>v${v.n}</span>${v.correct ? score(v.score) : "fail"}</span></button>`;
+      }).join("");
+      if (active && !vers.some((v) => v.phase !== "judged")) thumbs += `<span class="ver pending on">v${vers.length + 1} writing</span>`;
+      html += `<div class="node ${active ? "live" : ""} ${winner ? "winner" : ""} ${ui.node === n.id ? "sel" : ""}" style="${style}"><button class="pick" data-node="${n.id}" aria-label="${esc(idea.title)}"></button>
+        <div class="head"><span class="t1">${esc(idea.title)}</span>${b && b.score != null && b.correct ? `<span class="best">${score(b.score)}</span>` : ""}</div>
+        <div class="t2">${winner ? `<span class="tag">${st.winner_chosen ? "Final cut" : "Leading"}</span> ` : ""}${active ? "" : idea.best_updated ? "Became this agent's best" : vers.length ? "Did not beat the agent's best" : "No cut made"}</div>
+        ${l ? `<div class="live">${esc(l.kind === "tool" ? `${l.tool}: ${l.text}` : l.text)}</div>` : ""}
+        <div class="vers">${thumbs}</div></div>`;
+    }
+  }
+  const box = $("treebox"), tree = $("tree");
+  const avail = box.clientWidth - 36, scale = Math.min(1, avail / width);
+  tree.style.width = width + "px"; tree.style.height = height + "px";
+  tree.style.transform = `scale(${scale})`;
+  tree.style.marginLeft = Math.max(18, (box.clientWidth - width * scale) / 2) + "px";
+  tree.style.marginBottom = (height * scale - height + 24) + "px";
+  // keep hovering videos alive across polls: only rewrite when something changed
+  const sig = html + edges;
+  if (last.tree !== sig && !document.querySelector("#tree .ver video")) { last.tree = sig; tree.innerHTML = `<svg width="${width}" height="${height}">${edges}</svg>` + html; }
+}
+
+// ---------- inspector ----------
+function selectedIdea() {
+  if (!ui.node || !ui.node.startsWith("idea:")) return null;
+  const [w, dir] = ui.node.slice(5).split("/"); const wk = ui.st.workers.find((x) => String(x.index) === w);
+  return wk ? { w: wk, idea: wk.ideas.find((i) => i.dir === dir) } : null;
+}
+function selectedWorker() {
+  const c = cutById(ui.cut); if (c) return ui.st.workers.find((x) => x.index === c.worker);
+  const m = (ui.node || "").match(/^(?:worker|ghost|idea):(\d+)/); return m ? ui.st.workers.find((x) => String(x.index) === m[1]) : null;
+}
+function renderPlayer() {
+  const st = ui.st, c = cutById(ui.cut);
+  const list = c ? (ui.compare ? versionsOf(c.worker, c.idea).filter((v) => v.video) : [c]) : [];
+  const key = list.map((v) => v.id).join(",") || "none:" + ui.node;
+  if (last.playerKey !== key) {
+    last.playerKey = key;
+    const w = selectedWorker();
+    $("player").innerHTML = list.length && c.video ? list.map((v) => `<figure data-cut="${esc(v.id)}"><video src="${file(v.video)}" loop playsinline autoplay muted preload="auto" ${v.frames[0] ? `poster="${file(v.frames[0])}"` : ""}></video>${list.length > 1 ? `<figcaption><span>v${v.n}</span><span>${v.correct ? score(v.score) : "fail"}</span></figcaption>` : ""}</figure>`).join("")
+      : `<div class="empty">${c ? `Version ${c.n} is ${esc(c.phase)}. It plays here once rendered.` : w ? `Agent ${w.index} has no cut yet. Its live work is in the Agent tab below.` : st.cuts.length ? "Pick a version in the tree to play it." : "Nothing rendered yet. Each agent writes an idea, then builds, renders and judges it."}</div>`;
+    $("player").querySelectorAll("video").forEach((v) => v.play().catch(() => {}));
+  }
+  $("player").querySelectorAll("figure").forEach((f) => { const v = f.querySelector("video"); v.muted = !(ui.sound && f.dataset.cut === ui.cut); });
+  const vers = c ? versionsOf(c.worker, c.idea).filter((v) => v.video) : [];
+  const dur = c && c.probe ? c.probe.duration : 0, hits = c && c.audio ? c.audio.onsets_s || [] : [], gaps = c && c.audio ? c.audio.silent_stretches_s || [] : [];
+  put($("bar"), c ? `<div class="what">${esc(c.idea_title)}<small>Agent ${c.worker}, version ${c.n}${c.score != null ? `, ${c.correct ? score(c.score) + " out of 10" : "failed the checks"}` : ""}</small></div>
+    <div class="ctls"><button class="ctl" id="pp">Pause</button><button class="ctl" id="snd" aria-pressed="${ui.sound}">Sound</button>${vers.length > 1 ? `<button class="ctl" id="cmp" aria-pressed="${ui.compare}">All versions</button>` : ""}</div>
+    ${c.video ? `<div class="strip" id="strip" title="The frames the judge saw. Yellow marks are sound hits, red is silence. Click to jump.">${(c.frames || []).map((f) => `<img src="${file(f)}" alt="">`).join("")}
+      <div class="hits">${dur ? hits.map((t) => `<i class="hit" style="left:${(t / dur) * 100}%"></i>`).join("") + gaps.map((g) => `<i class="gap" style="left:${(g[0] / dur) * 100}%;width:${((g[1] - g[0]) / dur) * 100}%"></i>`).join("") : ""}</div><div class="head" id="head"></div></div>` : ""}`
+    : `<div class="what">${esc(ui.node === "root" || !ui.node ? st.product : (selectedWorker() ? "Agent " + selectedWorker().index : ""))}<small>${ui.node === "root" || !ui.node ? "The brief, what research found, and the starting point each agent was given" : "Live"}</small></div>`);
+}
+const primary = () => { const f = [...document.querySelectorAll("#player figure")].find((x) => x.dataset.cut === ui.cut); return f && f.querySelector("video"); };
+function tick() {
+  const v = primary(), head = $("head");
+  if (v && head && v.duration) head.style.left = (v.currentTime / v.duration) * 100 + "%";
+  const pp = $("pp"); if (pp && v) { const t = v.paused ? "Play" : "Pause"; if (pp.textContent !== t) pp.textContent = t; }
+  if (ui.st && ui.st.status === "running") { renderClock(); moveNow(); }
+  requestAnimationFrame(tick);
+}
+
+const TABS = ["Verdict", "Idea", "Agent", "Code", "Brief", "Notes"];
+function renderTabs() {
+  const st = ui.st, c = cutById(ui.cut), sel = selectedIdea(), w = selectedWorker();
+  put($("tabs"), TABS.map((t) => `<button role="tab" aria-selected="${ui.tab === t}" data-tab="${t}">${t}</button>`).join(""));
+  let h = "";
+  if (ui.tab === "Verdict") h = c ? verdictHtml(st, c) : `<p>Pick a version in the tree to see how the judge scored it.</p>`;
+  else if (ui.tab === "Idea") h = ideaHtml(w, sel ? sel.idea : c && w ? w.ideas.find((i) => i.dir === c.idea) : null);
+  else if (ui.tab === "Agent") {
+    const idea = sel ? sel.idea : c && w ? w.ideas.find((i) => i.dir === c.idea) : null;
+    const path = (idea && idea.agent_log) || (w && w.active_log);
+    if (path && (ui.log.path !== path || (w && !w.finished && Date.now() - (ui.log.at || 0) > 5000))) loadLog(path);
+    h = path ? `<p>Everything agent ${w ? w.index : ""} said and ran${idea ? " while making this idea" : ""}, newest last.</p><div class="feed">` + (ui.log.path === path ? ui.log.items : []).map((i) =>
+      `<div class="it ${i.kind}"><span class="ts">${i.ts ? mmss(i.ts - st.t0) : ""}</span>${i.kind === "tool" ? `${esc(i.tool)}: ` : ""}${esc(i.text)}</div>`).join("") + `</div>` : `<p>${w ? `Agent ${w.index} has not started writing a log yet.` : "Pick an agent or an idea in the tree."}</p>`;
+  } else if (ui.tab === "Code") {
+    if (c && c.source && ui.code.path !== c.source) loadCode(c.source);
+    h = c && c.source ? `<p>The program that renders this cut. <a href="${file(c.source)}" target="_blank">Open the file</a></p><pre class="code">${esc(ui.code.path === c.source ? ui.code.text : "Loading")}</pre>` : `<p>Pick a version to read its program.</p>`;
+  } else if (ui.tab === "Brief") h = briefHtml(st);
+  else h = `<p>What the agents wrote down for each other. Each new idea is meant to read this before it starts.</p>` +
+      (st.memory.length ? st.memory.map((m) => `<div class="mem"><small>${esc(nice(m.step))} for ${esc(m.idea_id || "")}</small>${esc(m.summary)}${m.evidence ? `<small>Evidence: ${esc(m.evidence)}</small>` : ""}${m.next_action ? `<small>Next: ${esc(m.next_action)}</small>` : ""}</div>`).join("") : `<p>Nothing yet.</p>`);
+  const el = $("body");
+  if (put(el, h) && last.bodyFor !== ui.tab + ui.cut + ui.node) { el.scrollTop = ui.tab === "Agent" ? el.scrollHeight : 0; last.bodyFor = ui.tab + ui.cut + ui.node; }
+}
+async function loadLog(path) {
+  const keep = ui.log.path === path ? ui.log.items : [];
+  ui.log = { path, items: keep, at: Date.now() };
+  try { const items = await getJSON("/api/log?path=" + encodeURIComponent(path)); if (ui.log.path === path) { const el = $("body"), atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40; ui.log.items = items; renderTabs(); if (atEnd) el.scrollTop = el.scrollHeight; } } catch (e) {}
+}
+async function loadCode(path) { ui.code = { path, text: "" }; try { const t = await (await fetch(file(path))).text(); if (ui.code.path === path) { ui.code.text = t; renderTabs(); } } catch (e) {} }
+
+const CRIT = { comprehension: "A cold viewer got it", hook: "First second stops the thumb", one_idea: "One idea, carried through", truth_shown: "A real product truth is shown",
+  craft: "Craft", shown_not_told: "Shown, not explained", look: "One committed look", not_generic: "Not generic", brand_fit: "Looks like the brand made it" };
+function verdictHtml(st, c) {
+  if (c.phase !== "judged") return `<p>Version ${c.n} is ${esc(c.phase)}. The verdict appears as soon as the judge has seen it.</p>`;
+  const j = c.judge, prev = versionsOf(c.worker, c.idea).filter((v) => v.n < c.n && v.judge).pop();
+  let h = `<div class="verdict-top"><span class="big">${c.correct ? score(c.score) : "0"}</span><span class="of">out of 10${prev && c.correct && prev.score != null ? `<br>version ${prev.n} scored ${score(prev.score)}` : ""}</span></div>`;
+  if (c.id === st.winner) h += `<div class="say win"><b>${st.winner_chosen ? "Chosen as the final cut" : "Leading so far"}</b>${st.winner_chosen && st.decision && st.decision.reason ? esc(st.decision.reason) : "Highest score among the cuts that passed every check."}</div>`;
+  if ((c.gate_failures || []).length) h += `<div class="say"><b style="color:var(--cut)">Failed the basic checks, so it scores zero</b>${c.gate_failures.map(esc).join("<br>")}</div>`;
+  else if (!j && c.message) h += `<div class="say"><b>What happened</b>${esc(c.message)}</div>`;
+  if (!j) return h;
+  if (j.biggest_problem) h += `<div class="say"><b>Biggest problem</b>${esc(j.biggest_problem)}</div>`;
+  if (j.best_thing) h += `<div class="say"><b>Best thing</b>${esc(j.best_thing)}</div>`;
+  const cold = j.cold_viewer || {};
+  h += `<h2>Someone who never saw the brief</h2><dl class="kv">` + [["what_is_it_for", "Thought it was for"], ["what_happened", "Saw"], ["one_thing_remembered", "Remembered"], ["scroll_away_at", "Would scroll at"]]
+    .filter(([k]) => cold[k]).map(([k, l]) => `<dt>${l}</dt><dd>${esc(cold[k])}</dd>`).join("") + `</dl>`;
+  h += `<h2>Scores, each out of 3${prev ? `, with the change from version ${prev.n}` : ""}</h2>` + Object.keys(j.scores || {}).map((k) => {
+    const s = j.scores[k], d = prev && prev.judge && prev.judge.scores && prev.judge.scores[k] != null ? s - prev.judge.scores[k] : null;
+    return `<div class="crit"><span class="n">${esc(CRIT[k] || nice(k))}</span><span><span class="pips" aria-label="${s} of 3">${[0, 1, 2].map((i) => `<i class="${i < s ? "on" : ""}"></i>`).join("")}</span>${d ? `<span class="delta ${d > 0 ? "up" : "down"}">${d > 0 ? "+" : "−"}${Math.abs(d)}</span>` : prev ? `<span class="delta"></span>` : ""}</span><span class="r">${esc((j.reasons || {})[k] || "")}</span></div>`;
+  }).join("");
+  const rub = c.rubrics && c.rubrics.rubrics;
+  if (rub && rub.length) h += `<h2>The agent's own checklist</h2>` + rub.map((r) => `<div class="check"><span class="${r.pass ? "ok" : "no"}">${r.pass ? "Pass" : "Fail"}</span><span>${esc(nice(r.id))}<small>${esc(r.evidence || "")}</small></span></div>`).join("");
+  if (c.audio) h += `<h2>Sound, measured</h2><p>${c.audio.rms_db} dB overall, ${(c.audio.onsets_s || []).length} distinct hits${(c.audio.silent_stretches_s || []).length ? `, silent at ${c.audio.silent_stretches_s.map((g) => g.join(" to ") + " s").join(", ")}` : ", no silent stretch"}. The judge reads these numbers; it cannot hear.</p>`;
+  if (c.contact_sheet) h += `<p><a href="${file(c.contact_sheet)}" target="_blank">The exact frame sheet the judge saw</a></p>`;
+  return h;
+}
+function ideaHtml(w, idea) {
+  if (!w) return `<p>Pick an idea in the tree.</p>`;
+  let h = "";
+  if (w.seed) h += `<h2>Starting point given to agent ${w.index}</h2><dl class="kv"><dt>Format</dt><dd>${esc(nice((w.seed.format || {}).id))}: ${esc((w.seed.format || {}).how || "")}</dd><dt>Truth</dt><dd>${esc(w.seed.truth)}</dd><dt>Rule</dt><dd>${esc(w.seed.constraint)}</dd></dl>`;
+  if (!idea) return h + `<p>Agent ${w.index} is ${esc(w.state)}. Its idea appears here once written.</p>`;
+  h += `<h2>The idea</h2><p><b>${esc(idea.title)}</b></p>${idea.hypothesis ? `<p>${esc(idea.hypothesis)}</p>` : ""}`;
+  if ((idea.plan || []).length) h += `<h2>Plan it wrote before building</h2><ol class="plan">${idea.plan.map((p) => `<li>${esc(p)}</li>`).join("")}</ol>`;
+  for (const [k, v] of Object.entries(idea.bundle || {})) if (v != null && k !== "idea_id" && k !== "title") h += `<details><summary>${esc(nice(k))}</summary><pre>${esc(typeof v === "string" ? v : JSON.stringify(v, null, 1))}</pre></details>`;
+  return h;
+}
+function briefHtml(st) {
+  const t = st.task || {}, b = st.brand;
+  let h = "";
+  if (st.brief_text) h += `<h2>The brief as given</h2><p style="white-space:pre-wrap">${esc(st.brief_text)}</p>`;
+  if (b && b.images.length) h += `<h2>Brand pack</h2><div class="shots">` + b.images.map((i) => `<a href="${file(i.path)}" target="_blank" title="${esc(i.name)}"><img src="${file(i.path)}" alt="${esc(i.name)}" loading="lazy"></a>`).join("") + `</div>`;
+  if (b) h += b.notes.map((n) => `<details><summary>${esc(n.name)}</summary><pre>${esc(n.text)}</pre></details>`).join("");
+  if (t.must_see) h += `<h2>The one thing the viewer must get</h2><p>${esc(t.must_see)}</p>`;
+  if (t.tone) h += `<h2>How the brand looks and talks</h2><p>${esc(t.tone)}</p>`;
+  if ((t.truths || []).length) h += `<h2>Product truths found</h2><ul class="plain">` + t.truths.map((x) => `<li>${esc(x.truth)}<br><small>From the ${esc(x.source || "brief")}${x.showable_as ? `. Shown as: ${esc(x.showable_as)}` : ""}</small></li>`).join("") + `</ul>`;
+  if ((t.avoid || []).length) h += `<h2>Must avoid</h2><ul class="plain">` + t.avoid.map((x) => `<li>${esc(x)}</li>`).join("") + `</ul>`;
+  if ((st.seeds || []).length) h += `<h2>Each agent's starting point</h2><ul class="plain">` + st.seeds.map((s) => `<li>Agent ${s.worker}: ${esc(nice((s.format || {}).id))}<br><small>${esc(s.truth)}<br>Rule: ${esc(s.constraint)}</small></li>`).join("") + `</ul>`;
+  if ((st.research_log || []).length) h += `<h2>How the research ran</h2>` + st.research_log.map((e) => {
+    const head = e.kind === "tool_call" ? `${esc(e.tool)} ${esc((e.arguments || {}).url || "")}` : e.kind === "llm_call" ? `${esc(e.role || "model call")} on ${esc(e.model || "")}, ${((e.ms || 0) / 1000).toFixed(1)} s` : esc(e.text || e.kind);
+    const body = e.kind === "tool_call" ? JSON.stringify(e.result, null, 1) : e.kind === "llm_call" ? `PROMPT\n${e.prompt}\n\nREPLY\n${e.output}` : "";
+    return `<details><summary>${head}</summary>${body ? `<pre>${esc(body)}</pre>` : ""}</details>`;
+  }).join("");
+  const c = st.compute || {};
+  h += `<h2>Run settings</h2><dl class="kv"><dt>Agents</dt><dd>${st.workers.length || c.workers || ""}${c.rounds ? `, ${c.rounds} idea${c.rounds > 1 ? "s" : ""} each` : ""}</dd><dt>Model</dt><dd>${esc(c.model || "")} via ${esc(c.agent || "")}</dd>${st.deadline_s ? `<dt>Deadline</dt><dd>${mmss(st.deadline_s)}</dd>` : ""}${st.traces ? `<dt>Trace</dt><dd><a href="${file(st.traces)}" target="_blank">traces.json</a></dd>` : ""}</dl>`;
+  return h;
+}
+
+// ---------- timeline ----------
+function span() { return Math.max(ui.st.deadline_s || 0, elapsedNow(), 60) * 1.04; }
+function renderTimeline() {
+  const st = ui.st, total = span(), now = elapsedNow(), pct = (t) => (Math.max(0, t) / total) * 100, running = st.status === "running";
+  const step = total > 1500 ? 300 : total > 600 ? 120 : 60;
+  let ticks = "", grid = "";
+  for (let t = 0; t < total; t += step) { ticks += `<span class="tick" style="left:${pct(t)}%">${mmss(t)}</span>`; grid += `<i class="grid" style="left:${pct(t)}%"></i>`; }
+  const dl = st.deadline_s ? `<div class="vline deadline ${pct(st.deadline_s) > 85 ? "flip" : ""}" style="left:${pct(st.deadline_s)}%"><span>Deadline ${mmss(st.deadline_s)}</span></div>` : "";
+  const STAGE = { research: "Research", task: "Task", investigate: "Agents working", collect: "Pick the final cut" };
+  let h = `<div class="tl"><div class="lab ruler">Minutes into the run</div><div class="track ruler">${ticks}</div>`;
+  if (st.stages.length) h += `<div class="lab"><b>Pipeline</b></div><div class="track">${grid}` + st.stages.filter((s) => s.end == null || s.end - s.start > 0.5).map((s) => { const e = s.end ?? now; return `<div class="clip stage ${s.end == null && running ? "open" : ""}" style="left:${pct(s.start)}%;width:${pct(e - s.start)}%" title="${STAGE[s.name] || s.name}: ${mmss(e - s.start)}">${STAGE[s.name] || esc(s.name)}</div>`; }).join("") + dl + `</div>`;
+  for (const w of st.workers) {
+    const mine = st.cuts.filter((c) => c.worker === w.index);
+    let clips = "";
+    for (const c of w.clips) {
+      const end = c.end ?? (running ? now : c.start), open = c.end == null && running;
+      if (c.kind === "idea") { clips += `<button class="clip idea ${open ? "open" : ""}" data-node="worker:${w.index}" style="left:${pct(c.start)}%;width:${pct(end - c.start)}%" title="Writing the idea: ${mmss(end - c.start)}">${esc(c.title || "Writing an idea")}</button>`; continue; }
+      let cursor = c.start;
+      for (const v of mine.filter((v) => v.idea === c.idea_dir).sort((a, b) => a.n - b.n)) {
+        const vEnd = v.eval_end ?? end, live = v.eval_end == null && open;
+        const tail = v.eval_start != null ? Math.min(100, ((vEnd - Math.max(cursor, v.eval_start)) / Math.max(1, vEnd - cursor)) * 100) : 0;
+        clips += `<button class="clip ver ${v.id === st.winner ? "best" : ""} ${v.id === ui.cut ? "sel" : ""} ${v.phase === "judged" && !v.correct ? "fail" : ""} ${live ? "open" : ""}" data-cut="${esc(v.id)}" style="left:${pct(cursor)}%;width:${pct(vEnd - cursor)}%" title="Version ${v.n}: ${mmss((v.eval_start ?? vEnd) - cursor)} writing${v.eval_start != null ? `, then ${mmss(vEnd - v.eval_start)} rendering and judging (hatched)` : ""}"><span>v${v.n}${v.phase !== "judged" ? " " + esc(v.phase) : ""}</span>${tail ? `<i class="tail" style="width:${tail}%"></i>` : ""}<span class="sc">${v.phase === "judged" ? (v.correct ? score(v.score) : "fail") : ""}</span></button>`;
+        cursor = vEnd;
+      }
+      if (end - cursor > 1) clips += `<button class="clip wrap ${open ? "open" : ""}" data-node="worker:${w.index}" style="left:${pct(cursor)}%;width:${pct(end - cursor)}%" title="${cursor > c.start ? "Checking its work and writing notes" : "Building"}: ${mmss(end - cursor)}">${cursor > c.start ? "Wrap-up" : "Building"}</button>`;
+    }
+    h += `<div class="lab"><b>Agent ${w.index}</b> <span class="${w.finished ? "dim" : "on"}">${esc(w.finished ? (w.best != null ? "best " + score(w.best) : "done") : w.state)}</span></div><div class="track">${grid}${clips}${dl}</div>`;
+  }
+  put($("timeline"), h + `</div>`);
+  moveNow();
+}
+function moveNow() {
+  document.querySelectorAll("#timeline .vline.now").forEach((n) => n.remove());
+  if (!ui.st || ui.st.status !== "running") return;
+  const left = (elapsedNow() / span()) * 100;
+  document.querySelectorAll("#timeline .track:not(.ruler)").forEach((t, i) => {
+    const d = document.createElement("div"); d.className = "vline now" + (left > 85 ? " flip" : ""); d.style.left = left + "%";
+    if (i === 0) d.innerHTML = `<span>Now</span>`; t.appendChild(d);
+  });
+}
+
+// ---------- wiring ----------
+function render() { if (!ui.st) return; renderRuns(); renderClock(); renderTree(); renderPlayer(); renderTabs(); renderTimeline(); }
+function selectCut(id) { const c = cutById(id); if (!c) return; ui.follow = false; ui.cut = id; ui.node = ideaKey(c.worker, c.idea); if (!["Verdict", "Idea", "Agent", "Code"].includes(ui.tab)) ui.tab = "Verdict"; render(); }
+function selectNode(id) {
+  ui.follow = false; ui.node = id;
+  if (id === "root") { ui.cut = null; ui.tab = "Brief"; }
+  else if (id.startsWith("idea:")) { const s = selectedIdea(); const b = s && bestCut(versionsOf(s.w.index, s.idea.dir)); ui.cut = b ? b.id : null; if (!b) ui.tab = "Agent"; else if (["Brief", "Notes"].includes(ui.tab)) ui.tab = "Verdict"; }
+  else { ui.cut = null; ui.tab = "Agent"; }
+  ui.compare = false; render();
+}
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-run],[data-tab],[data-cut],[data-node],#pp,#snd,#cmp,#strip");
+  if (!t) return;
+  if (t.dataset.run) return pick(t.dataset.run);
+  if (t.dataset.tab) { ui.tab = t.dataset.tab; return renderTabs(); }
+  if (t.id === "pp") { const v = primary(); if (v) { const play = v.paused; document.querySelectorAll("#player video").forEach((x) => (play ? x.play().catch(() => {}) : x.pause())); } return; }
+  if (t.id === "snd") { ui.sound = !ui.sound; return renderPlayer(); }
+  if (t.id === "cmp") { ui.compare = !ui.compare; return renderPlayer(); }
+  if (t.id === "strip") { const r = t.getBoundingClientRect(), f = (e.clientX - r.left) / r.width; document.querySelectorAll("#player video").forEach((x) => { if (x.duration) x.currentTime = f * x.duration; }); return; }
+  if (t.dataset.cut) return selectCut(t.dataset.cut);
+  if (t.dataset.node) return selectNode(t.dataset.node);
+});
+// hovering a version thumbnail plays it in place
+document.addEventListener("mouseover", (e) => {
+  const t = e.target.closest("#tree .ver[data-video]"); if (!t || t.querySelector("video")) return;
+  const v = document.createElement("video"); v.src = file(t.dataset.video); v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true;
+  const img = t.querySelector("img"); if (img) img.style.display = "none"; t.prepend(v); v.play().catch(() => {});
+  t.addEventListener("mouseleave", () => { v.remove(); if (img) img.style.display = ""; if (last.treeStale) renderTree(); }, { once: true });
+});
+document.addEventListener("keydown", (e) => { if (e.key === " " && ui.st && $("pp")) { e.preventDefault(); $("pp").click(); } });
+window.addEventListener("resize", () => { last.tree = null; ui.st && renderTree(); });
+window.addEventListener("hashchange", () => { const id = decodeURIComponent(location.hash.slice(1)); if (id && id !== ui.run) { pick(id); renderRuns(); } });
+const wanted = decodeURIComponent(location.hash.slice(1));
+if (wanted) { ui.run = wanted; pollRun(); }
+pollRuns();
+setInterval(pollRuns, 5000);
+setInterval(() => { if (ui.st && ui.st.status !== "running" && Date.now() - ui.fetched < 15000) return; pollRun(); }, 2000);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

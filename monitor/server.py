@@ -1,0 +1,555 @@
+#!/usr/bin/env python3
+"""Lightbulb Labs monitor: watch a run while it happens, and dig into why it chose what it chose.
+
+  python3 monitor/server.py [--port 8799]
+
+Reads only. Everything comes from files the pipeline already writes:
+  outputs/<run>/events.jsonl                      our stages: research, task, the loop, collect
+  agentic-scientist/results/<run>/<agent>/        Sakana's records: workers, ideas, attempts, memory
+  .../ideas/<idea>/program_N/metrics.json         every cut's gates and judge verdict
+  .../ideas/<idea>/agent_*.log                    what each coding agent said and did
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import mimetypes
+import os
+import re
+import time
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+FORK = REPO / "agentic-scientist"
+OUT = REPO / "outputs"
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+
+
+# ---------- small helpers ----------
+
+def epoch(ts) -> float | None:
+    if not ts:
+        return None
+    try:
+        return datetime.fromisoformat(str(ts).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def jsonl(path: Path) -> list[dict]:
+    out = []
+    try:
+        with path.open(errors="replace") as f:
+            for line in f:
+                try:
+                    out.append(json.loads(line))
+                except json.JSONDecodeError:
+                    pass
+    except OSError:
+        pass
+    return out
+
+
+def load(path: Path, default=None):
+    try:
+        return json.loads(path.read_text(errors="replace"))
+    except (OSError, json.JSONDecodeError):
+        return default
+
+
+def rel(path) -> str | None:
+    """Path as the browser asks for it (/file/<rel>), or None when outside the repo or missing."""
+    try:
+        p = Path(path).resolve()
+        return p.relative_to(REPO).as_posix() if p.exists() else None
+    except (ValueError, OSError):
+        return None
+
+
+def born(path: Path) -> float:
+    st = path.stat()
+    return getattr(st, "st_birthtime", st.st_mtime)
+
+
+def num(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+# ---------- runs ----------
+
+def list_runs() -> list[dict]:
+    runs, claimed = [], set()
+    if OUT.exists():
+        for d in OUT.iterdir():
+            ev = d / "events.jsonl"
+            if not ev.is_file():
+                continue
+            events = jsonl(ev)
+            start = next((e for e in events if e.get("kind") == "run_start"), {})
+            end = next((e for e in reversed(events) if e.get("kind") == "run_end"), None)
+            root = run_root_from(events, start)
+            if root:
+                claimed.add(root.parent.resolve())
+            t0 = epoch(start.get("ts")) or ev.stat().st_mtime
+            touch = max([ev.stat().st_mtime] + [p.stat().st_mtime for p in (root.glob("worker_*/events.jsonl") if root else [])])
+            alive = not end and time.time() - touch < 150
+            runs.append({"id": d.name, "product": start.get("product") or d.name, "started": t0,
+                         "deadline_s": start.get("deadline_s"), "ended": bool(end), "running": alive,
+                         "elapsed": end.get("t") if end else (time.time() - t0 if alive else touch - t0),
+                         "has_final": (d / "final.mp4").exists()})
+    results = FORK / "results"
+    if results.exists():
+        for d in results.iterdir():
+            if not d.is_dir() or d.resolve() in claimed:
+                continue
+            root = next((a for a in d.iterdir() if (a / "events.jsonl").is_file()), None) if d.is_dir() else None
+            if root:
+                first = (jsonl(root / "events.jsonl") or [{}])[0]
+                t0 = epoch(first.get("timestamp")) or root.stat().st_mtime
+                done = (root / "parallel_summary.json").exists()
+                runs.append({"id": f"results:{d.name}", "product": d.name, "started": t0, "deadline_s": None,
+                             "ended": done, "running": not done and time.time() - root.stat().st_mtime < 150, "elapsed": None if done else time.time() - t0, "has_final": False})
+    runs.sort(key=lambda r: r["started"], reverse=True)
+    return runs
+
+
+def run_root_from(events: list[dict], start: dict) -> Path | None:
+    for e in events:
+        if e.get("kind") == "stage_start" and e.get("stage") == "investigate":
+            rd = (e.get("inputs") or {}).get("results_dir")
+            if rd:
+                base = REPO / rd
+                agent = base / (start.get("agent") or "claude")
+                if agent.is_dir():
+                    return agent
+                if base.is_dir():
+                    return next((a for a in base.iterdir() if a.is_dir()), agent)
+                return agent
+    return None
+
+
+# ---------- one run ----------
+
+def run_state(run_id: str) -> dict:
+    now = time.time()
+    events: list[dict] = []
+    out_dir = None
+    if run_id.startswith("results:"):
+        base = FORK / "results" / run_id.split(":", 1)[1]
+        root = next((a for a in base.iterdir() if (a / "events.jsonl").is_file()), None) if base.is_dir() else None
+        first = (jsonl(root / "events.jsonl") or [{}])[0] if root else {}
+        t0 = epoch(first.get("timestamp")) or now
+        start, end = {}, None
+    else:
+        out_dir = OUT / run_id
+        events = jsonl(out_dir / "events.jsonl")
+        start = next((e for e in events if e.get("kind") == "run_start"), {})
+        end = next((e for e in reversed(events) if e.get("kind") == "run_end"), None)
+        root = run_root_from(events, start)
+        t0 = epoch(start.get("ts")) or now
+
+    stages = []
+    for e in events:
+        if e.get("kind") == "stage_start":
+            stages.append({"name": e.get("stage"), "start": e.get("t", 0), "end": None, "budget_s": e.get("budget_s")})
+        elif e.get("kind") == "stage_end":
+            for s in reversed(stages):
+                if s["name"] == e.get("stage") and s["end"] is None:
+                    s["end"] = e.get("t")
+                    break
+    task = next(((e.get("outputs") or {}).get("task") for e in events
+                 if e.get("kind") == "stage_end" and e.get("stage") == "research"), None)
+    seeds = next(((e.get("outputs") or {}).get("seeds") for e in events
+                  if e.get("kind") == "stage_end" and e.get("stage") == "task"), None) or []
+    brief_text = next(((e.get("inputs") or {}).get("brief") for e in events
+                       if e.get("kind") == "stage_start" and e.get("stage") == "research"), None)
+    research_log = [slim_event(e) for e in events
+                    if e.get("stage") == "research" and e.get("kind") in ("tool_call", "llm_call", "note")]
+
+    workers, cuts = [], []
+    attempts = jsonl(root / "attempts_history.jsonl") if root else []
+    if root and root.is_dir():
+        for wdir in sorted(root.glob("worker_*")):
+            w = worker_state(wdir, t0, now, attempts)
+            workers.append(w)
+            cuts.extend(w.pop("_cuts"))
+    for w in workers:
+        seed = next((s for s in seeds if s.get("worker") == w["index"]), None)
+        w["seed"] = seed
+
+    # Winner: what the pipeline chose, else the leader so far.
+    winner_dir = ((end or {}).get("winner") or {}).get("program_dir")
+    scored = sorted((c for c in cuts if c["score"] is not None and c["correct"]), key=lambda c: c["score"], reverse=True)
+    winner_id, chosen = None, False
+    if winner_dir:
+        winner_id = next((c["id"] for c in cuts if c["program_dir"] == rel(winner_dir)), None)
+        chosen = winner_id is not None
+    if not winner_id and scored:
+        winner_id = scored[0]["id"]
+    decision = next((slim_event(e) for e in events if e.get("kind") == "decision"), None)
+
+    summary = load(root / "parallel_summary.json", {}) if root else {}
+    loop_done = bool(summary) or bool(end)
+    last_touch = max([w["last_seen"] or 0 for w in workers] + [epoch((events[-1] if events else {}).get("ts")) or 0])
+    if end:
+        status, elapsed = "done", end.get("t") or (last_touch - t0)
+    elif loop_done and not events:
+        status, elapsed = "done", max((w["end"] or 0) for w in workers) if workers else 0
+    else:
+        alive = now - last_touch < 150
+        status, elapsed = ("running", now - t0) if alive else ("stopped", max(0, last_touch - t0))
+    cost = None
+    if root:
+        for e in reversed(jsonl(root / "events.jsonl")):
+            if e.get("event") == "cost_summary":
+                f = e.get("fields") or {}
+                cost = {"usd": num(f.get("reported_cost_usd")), "output_tokens": f.get("output_tokens")}
+                break
+
+    return {
+        "id": run_id, "now": now, "t0": t0, "status": status, "elapsed": elapsed,
+        "deadline_s": start.get("deadline_s"), "product": start.get("product") or (task or {}).get("product") or run_id,
+        "brief_path": start.get("brief"), "brief_text": brief_text,
+        "compute": {k: start.get(k) for k in ("compute", "workers", "rounds", "agent", "model", "seed")},
+        "stages": stages, "task": task, "seeds": seeds, "research_log": research_log,
+        "brand": brand_pack(out_dir) if out_dir else None,
+        "workers": workers, "cuts": cuts, "winner": winner_id, "winner_chosen": chosen, "decision": decision,
+        "final": rel(out_dir / "final.mp4") if out_dir else None,
+        "traces": rel(out_dir / "traces.json") if out_dir else None,
+        "memory": [{k: m.get(k) for k in ("timestamp", "step", "idea_id", "summary", "evidence", "next_action")}
+                   for m in jsonl(root / "memory.jsonl")] if root else [],
+        "cost": cost, "run_root": rel(root) if root else None,
+    }
+
+
+def slim_event(e: dict) -> dict:
+    out = {k: e.get(k) for k in ("t", "kind", "tool", "role", "model", "ms", "text", "action", "score", "reason", "id", "beat")
+           if e.get(k) is not None}
+    if e.get("kind") == "tool_call":
+        out["arguments"], out["result"] = e.get("arguments"), e.get("result")
+    if e.get("kind") == "llm_call":
+        out["prompt"] = (e.get("prompt") or "")[:4000]
+        out["output"] = (e.get("output") or "")[:6000]
+        out["error"] = e.get("error")
+    return out
+
+
+def brand_pack(out_dir: Path) -> dict | None:
+    """Whatever the research step left behind: images and notes. Shape-agnostic on purpose."""
+    d = out_dir / "brand"
+    if not d.is_dir():
+        return None
+    images, notes = [], []
+    for p in sorted(d.rglob("*")):
+        if p.is_file() and p.suffix.lower() in IMAGE_EXT and "candidates" not in p.parts and len(images) < 40:
+            images.append({"path": rel(p), "name": p.relative_to(d).as_posix()})
+        elif p.is_file() and p.suffix.lower() == ".md" and len(notes) < 4:
+            notes.append({"name": p.name, "text": p.read_text(errors="replace")[:12000]})
+    return {"images": images, "notes": notes, "data": load(d / "brand.json")}
+
+
+# ---------- one worker (one coding agent's lane) ----------
+
+def worker_state(wdir: Path, t0: float, now: float, attempts: list[dict] | None = None) -> dict:
+    """One agent's lane. Ideas carry Sakana's lineage fact: whether an attempt on it became this agent's
+    new best, which is what the next idea builds on (the inspector's tree rule)."""
+    index = int(re.sub(r"\D", "", wdir.name) or 0)
+    mine = [a for a in (attempts or []) if str(a.get("parallel_worker_index")) == str(index)]
+    clips, last_seen, finished, open_step = [], None, False, None
+    idea_titles = {}
+    for e in jsonl(wdir / "events.jsonl"):
+        ts = epoch(e.get("timestamp"))
+        f = e.get("fields") or {}
+        if ts:
+            last_seen = max(last_seen or 0, ts)
+        ev = e.get("event")
+        if ev == "step_start":
+            kind = "idea" if "idea" in str(f.get("step", e.get("phase"))) else "build"
+            prev = next((c for c in reversed(clips) if c["kind"] == "idea" and c["idea_dir"]), None)
+            open_step = {"kind": kind, "start": ts - t0, "end": None, "cycle": f.get("cycle"),
+                         "idea_dir": prev["idea_dir"] if kind == "build" and prev else None,
+                         "title": prev["title"] if kind == "build" and prev else None}
+            clips.append(open_step)
+        elif ev == "step_end" and open_step:
+            open_step["end"] = ts - t0
+            open_step["exit"] = f.get("exit")
+            open_step = None
+        elif ev == "idea_bundle_loaded":
+            name = Path(str(f.get("idea_dir", ""))).name
+            idea_titles[name] = f.get("idea_title")
+            for c in reversed(clips):
+                if c["kind"] == "idea" and c["idea_dir"] is None:
+                    c["idea_dir"], c["title"] = name, f.get("idea_title")
+                    break
+        elif ev == "attempt_summary":  # live record of each attempt; attempts_history.jsonl only appears at the end
+            mine.append({"idea_id": f.get("idea_id"), "idea_title": f.get("idea_title"), "attempt_id": f.get("attempt_id"),
+                         "attempt_status": f.get("attempt_status"), "best_updated": str(f.get("best_updated")),
+                         "rubric_overall_pass": str(f.get("failure_reason") not in ("rubrics",) and f.get("attempt_status") == "success")})
+        elif ev == "finished":
+            finished = True
+
+    # Ideas and their versions, read from disk (events only say when an attempt ended).
+    ideas, cuts = [], []
+    for idir in sorted((wdir / "ideas").glob("*")) if (wdir / "ideas").is_dir() else []:
+        if not idir.is_dir():
+            continue
+        bundle = load(idir / "idea_bundle.json", {}) or {}
+        title = idea_titles.get(idir.name) or bundle.get("title") or idir.name.split("_", 1)[-1].replace("_", " ")
+        versions = []
+        for pdir in sorted(idir.glob("program_*"), key=lambda p: int(re.sub(r"\D", "", p.name) or 0)):
+            n = int(re.sub(r"\D", "", pdir.name) or 0)
+            if n == 0 or not pdir.is_dir():
+                continue
+            v = version_state(idir, pdir, n, t0)
+            v.update(id=f"{wdir.name}/{idir.name}/{pdir.name}", worker=index, idea=idir.name, idea_title=title)
+            versions.append(v)
+            cuts.append(v)
+        tried = {a.get("attempt_id"): a for a in mine
+                 if a.get("idea_dir_name") == idir.name or (bundle.get("idea_id") and a.get("idea_id") == bundle.get("idea_id"))}.values()
+        ideas.append({"dir": idir.name, "title": title, "idea_id": bundle.get("idea_id"),
+                      "best_updated": any(str(a.get("best_updated")) == "True" for a in tried),
+                      "attempts": [{"id": a.get("attempt_id"), "status": a.get("attempt_status"),
+                                    "best_updated": str(a.get("best_updated")) == "True",
+                                    "rubrics_pass": str(a.get("rubric_overall_pass")) == "True"} for a in tried],
+                      "hypothesis": bundle.get("hypothesis"), "plan": bundle.get("implementation_plan"),
+                      "bundle": {k: v for k, v in bundle.items() if k not in ("hypothesis", "implementation_plan")},
+                      "started": born(idir) - t0, "versions": [v["id"] for v in versions],
+                      "agent_log": rel(newest(idir.glob("agent_*.log"))), "rubric_status": load(idir / "rubric_status.json")})
+
+    # What the agent is doing right now.
+    state, live = "waiting", []
+    active_log = None
+    last = clips[-1] if clips else None
+    if finished:
+        state = "done"
+    elif last and last["end"] is None:
+        if last["kind"] == "idea":
+            state = "thinking up an idea"
+            active_log = newest((wdir / "_idea_generation").glob("*/idea_agent_*.log"))
+        else:
+            state = "building"
+            running = next((c for c in reversed(cuts) if c["phase"] in ("rendering", "judging")), None)
+            writing = next((c for c in reversed(cuts) if c["phase"] == "writing"), None)
+            if running:
+                state = f"{running['phase']} v{running['n']}"
+            elif writing:
+                state = f"writing v{writing['n']}"
+            active_log = newest((wdir / "ideas").glob("*/agent_*.log"))
+    elif last:
+        state = "between steps"
+    if active_log:
+        live = log_digest(active_log, tail_bytes=160_000)[-6:]
+    ideas.sort(key=lambda i: i["started"])
+    if not finished and last and last["end"] is None and last["kind"] == "build" and ideas:
+        ideas[-1]["active"] = True
+    best = max((c["score"] for c in cuts if c["score"] is not None), default=None)
+    end_t = max([c["end"] for c in clips if c["end"] is not None], default=None)
+    return {"name": wdir.name, "index": index, "state": state, "finished": finished, "last_seen": last_seen,
+            "clips": clips, "ideas": ideas, "live": live, "best": best, "end": end_t,
+            "active_log": rel(active_log) if active_log else None, "_cuts": cuts}
+
+
+def newest(paths) -> Path | None:
+    paths = [p for p in paths if p.is_file()]
+    return max(paths, key=lambda p: p.stat().st_mtime) if paths else None
+
+
+def version_state(idir: Path, pdir: Path, n: int, t0: float) -> dict:
+    metrics = load(pdir / "metrics.json")
+    correct = load(pdir / "correct.json", {}) or {}
+    attempts = sorted((idir / ".evaluation_outputs" / pdir.name).glob("attempt_*"), key=lambda p: p.stat().st_mtime)
+    att = attempts[-1] if attempts else None
+    phase, eval_start, eval_end = "writing", None, None
+    video = frames = sheet = None
+    if att:
+        eval_start = born(att) - t0
+        att_metrics = att / "metrics.json"
+        if att_metrics.exists():
+            phase, eval_end = "judged", att_metrics.stat().st_mtime - t0
+            metrics = metrics or load(att_metrics)
+        else:
+            stdout = ""
+            try:
+                stdout = (att / "stdout.log").read_text(errors="replace")
+            except OSError:
+                pass
+            phase = "judging" if "[3/4]" in stdout else "rendering"
+        video = rel(att / "render" / "final.mp4")
+        frames = [rel(p) for p in sorted(att.glob("frame_*.jpg"))]
+        sheet = rel(att / "contact_sheet.jpg")
+    elif metrics:
+        phase = "judged"
+    public = (metrics or {}).get("public") or {}
+    if not video and public.get("video"):
+        video = rel(public["video"])
+    judge = public.get("judge")
+    fails = public.get("gate_failures") or []
+    return {"n": n, "phase": phase, "started": born(pdir) - t0, "eval_start": eval_start, "eval_end": eval_end,
+            "score": num((metrics or {}).get("combined_score")) if metrics else None,
+            "correct": bool(correct.get("correct")) if correct else (not fails if metrics else False),
+            "message": correct.get("message") or (metrics or {}).get("error"),
+            "video": video, "frames": [f for f in (frames or []) if f], "contact_sheet": sheet,
+            "probe": public.get("probe"), "audio": public.get("audio"), "gate_failures": fails, "judge": judge,
+            "rubrics": load(pdir / "rubric_status.json"), "eval_attempts": len(attempts),
+            "program_dir": rel(pdir), "source": rel(pdir / "src" / "program.py")}
+
+
+# ---------- agent logs ----------
+
+_digest_cache: dict = {}
+
+
+def log_digest(path: Path, tail_bytes: int | None = None) -> list[dict]:
+    """A coding agent's stream as a readable list: what it said, what it ran."""
+    try:
+        st = path.stat()
+    except OSError:
+        return []
+    key = (str(path), st.st_size, tail_bytes)
+    if key in _digest_cache:
+        return _digest_cache[key]
+    with path.open("rb") as f:
+        if tail_bytes and st.st_size > tail_bytes:
+            f.seek(st.st_size - tail_bytes)
+            f.readline()
+        raw = f.read().decode("utf-8", "replace")
+    items = []
+    for line in raw.splitlines():
+        if not line.startswith('{"type":"assistant"') and '"type":"assistant"' not in line[:60]:
+            continue
+        try:
+            e = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        ts = epoch(e.get("timestamp"))
+        for block in (e.get("message") or {}).get("content") or []:
+            if block.get("type") == "text" and block.get("text", "").strip():
+                items.append({"ts": ts, "kind": "say", "text": block["text"].strip()[:3000]})
+            elif block.get("type") == "tool_use":
+                items.append({"ts": ts, "kind": "tool", "tool": block.get("name"), "text": tool_line(block)})
+    if len(_digest_cache) > 64:
+        _digest_cache.clear()
+    _digest_cache[key] = items
+    return items
+
+
+def tool_line(block: dict) -> str:
+    inp = block.get("input") or {}
+    name = block.get("name")
+    if name == "Bash":
+        cmd = re.sub(r"cd /\S+;?\s*(&&)?\s*", "", str(inp.get("command", "")), count=1)
+        return re.sub(r"/Users/\S*/(ideas/[^/\s]+/)?", "", cmd)[:400]
+    for k in ("file_path", "path", "pattern", "skill", "description", "query"):
+        if inp.get(k):
+            v = str(inp[k])
+            for marker in ("/ideas/", "/_idea_generation/", "/claude/", "/no-slop-allowed/"):
+                if marker in v:
+                    v = v.split(marker)[-1]
+                    break
+            return re.sub(r"^[^/]+/", "", v) if v.startswith(("cycle_", "worker_")) else v[-160:]
+    return json.dumps(inp)[:200]
+
+
+# ---------- http ----------
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "LightbulbMonitor/1"
+
+    def log_message(self, *a):
+        pass
+
+    def send_json(self, obj, status=200):
+        body = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        path = unquote(url.path)
+        q = parse_qs(url.query)
+        try:
+            if path in ("/", "/index.html"):
+                return self.send_file(HERE / "index.html", cache=False)
+            if path == "/api/runs":
+                return self.send_json(list_runs())
+            if path.startswith("/api/run/"):
+                return self.send_json(run_state(path[len("/api/run/"):]))
+            if path == "/api/log":
+                p = (REPO / q.get("path", [""])[0]).resolve()
+                if REPO not in p.parents or not p.name.endswith(".log"):
+                    return self.send_json({"error": "not a log in this repo"}, 400)
+                return self.send_json(log_digest(p)[-600:])
+            if path.startswith("/file/"):
+                p = (REPO / path[len("/file/"):]).resolve()
+                if REPO not in p.parents or not p.is_file() or p.name.startswith(".env"):
+                    return self.send_json({"error": "no such file"}, 404)
+                return self.send_file(p)
+            if path.startswith("/static/"):
+                p = (HERE / path[len("/static/"):]).resolve()
+                if HERE in p.parents and p.is_file():
+                    return self.send_file(p, cache=False)
+            self.send_json({"error": "not found"}, 404)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as exc:  # the monitor must never take the page down
+            try:
+                self.send_json({"error": f"{type(exc).__name__}: {exc}"}, 500)
+            except Exception:
+                pass
+
+    def send_file(self, p: Path, cache: bool = True):
+        size = p.stat().st_size
+        ctype = mimetypes.guess_type(p.name)[0] or "text/plain"
+        if p.suffix in (".py", ".md", ".log", ".jsonl", ".toml", ".txt"):
+            ctype = "text/plain; charset=utf-8"
+        start, end = 0, size - 1
+        rng = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+        if rng and (rng.group(1) or rng.group(2)):  # video scrubbing needs byte ranges
+            if rng.group(1):
+                start = int(rng.group(1))
+                end = min(int(rng.group(2)), size - 1) if rng.group(2) else size - 1
+            else:
+                start = max(0, size - int(rng.group(2)))
+            if start > end or start >= size:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.end_headers()
+                return
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        else:
+            self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Cache-Control", "max-age=30" if cache else "no-store")
+        self.end_headers()
+        with p.open("rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = f.read(min(256_000, left))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8799)))
+    ap.add_argument("--host", default="127.0.0.1")
+    a = ap.parse_args()
+    print(f"Lightbulb Labs monitor on http://{a.host}:{a.port}", flush=True)
+    ThreadingHTTPServer((a.host, a.port), Handler).serve_forever()
