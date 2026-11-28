@@ -173,6 +173,21 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) var(--insp, 480px); 
 .node.sel { box-shadow: 0 0 0 2px var(--ink); }
 .node.root { background: var(--ink); color: var(--paper); border-color: var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 8px; line-height: 1.25; padding: 6px 12px; }
 .node.root small { color: #A9B0AC; }
+.node.root.big { display: block; padding: 12px 14px; transition: height .3s ease; }
+.rt-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.rt-head b { font-size: 15px; } .rt-head small { color: var(--bulb) !important; font-size: 12px; }
+.rt { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.rt li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 9px; align-items: start; font-size: 13px; line-height: 1.25; }
+.rt li small { display: block; color: #A9B0AC; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt li .num { color: #A9B0AC; font: 700 13px/1.25 var(--num); }
+.rt li i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #6E7672; margin-top: 3px; }
+.rt li.done i { background: var(--paper); border-color: var(--paper); }
+.rt li.now i { background: var(--bulb); border-color: var(--bulb); animation: pulse 1.2s ease-in-out infinite; }
+.rt li.fail i { background: var(--cut); border-color: var(--cut); }
+.rt li.skip i { border-style: dashed; }
+.rt li.wait { color: #7D8580; }
+.rt-pics { display: flex; gap: 6px; margin-top: 12px; }
+.rt-pics img { height: 64px; width: auto; max-width: 64px; object-fit: contain; background: #2A2E32; border-radius: 3px; }
 .node.worker { background: #D9DDD8; border-color: #D9DDD8; }
 .node .t1 { font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .node .t2 { font-size: 12px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -307,6 +322,7 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
 .rs-step.now .rs-dot { border-color: var(--ink); background: var(--bulb); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(245,194,17,.25); } }
 .rs-step.wait { color: var(--soft); }
+.rs-step.skip .rs-dot { border-style: dashed; }
 .rs-h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
 .rs-h .num { color: var(--soft); font-size: 13px; }
 .rs-step p { margin: 4px 0 0; } .rs-step .soft, .soft { color: var(--soft); }
@@ -317,10 +333,7 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
 .rs-pics img.site { height: 96px; max-width: 160px; object-fit: cover; object-position: top; border: 1px solid var(--rule); }
 .rs-pics .more { color: var(--soft); font-size: 13px; }
 .rs.big .rs-pics img { height: 84px; max-width: 140px; } .rs.big .rs-pics img.site { height: 140px; max-width: 220px; }
-#rsview { position: absolute; inset: 0; overflow-y: auto; z-index: 8; background: var(--table); cursor: default; user-select: text; -webkit-user-select: text; }
-#rsview[hidden] { display: none; }
-#rsview .wrap { max-width: 680px; margin: 0 auto; padding: 28px 24px 40px; }
-#rsview h1 { font: 600 22px/1.25 var(--text); margin: 0 0 4px; } #rsview .lede { color: var(--soft); margin: 0 0 22px; }
+@media (prefers-reduced-motion: reduce) { .rt li.now i, .rs-step.now .rs-dot { animation: none; } }
 /* the agent's trace: each call with what it was for, how long it took, and whether it is still going */
 .trace-now { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: #fff; border: 1px solid var(--rule); border-radius: 6px; margin-bottom: 8px; }
 .trace-now b { font-weight: 600; }
@@ -432,7 +445,7 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
   <section id="treebox" aria-label="Idea tree. Drag to pan, scroll or pinch to zoom.">
     <div class="canvas-ctl"><button data-zoom="out" aria-label="Zoom out">−</button><span class="z" id="zoomv">100%</span><button data-zoom="in" aria-label="Zoom in">+</button><button data-zoom="fit" id="fitbtn" title="Fit the whole tree (F)">Fit</button></div>
     <div id="tree"></div>
-    <div id="rsview" hidden></div>
+
   </section>
   <section id="insp" aria-label="Inspector">
     <div class="grip" id="gripx" role="separator" aria-orientation="vertical" aria-label="Resize the panel" tabindex="0" title="Drag to resize. Double-click to reset."></div>
@@ -505,12 +518,24 @@ async function pollRun() {
   try {
     const st = await getJSON("/api/run/" + encodeURIComponent(id));
     if (id !== ui.run || st.error) return;
+    if (ui.pending && ui.pending.run === id) {  // until run.py has archived the old run of this name and started the new one
+      if (!st.t0 || st.t0 < ui.pending.since - 10) { ui.fetched = Date.now(); return; }
+      ui.pending = null;
+    }
     ui.st = st; ui.fetched = Date.now(); ui.lost = false;
     if (ui.follow) { ui.cut = st.winner || null; const c = cutById(ui.cut); ui.node = c ? ideaKey(c.worker, c.idea) : "root"; }
     render();
   } catch (e) { if (ui.st && id === ui.run && Date.now() - ui.fetched > 10000 && !ui.lost) { ui.lost = true; renderClock(); renderTimeline(); } }
 }
+function startingState(id, product, since, minutes) {  // what the page shows between Start and run.py's first event
+  return { id, now: since, t0: since, status: "running", elapsed: 0, deadline_s: minutes * 60, product, brief_text: null, compute: {},
+    stages: [{ name: "research", start: 0, end: null }], task: null, seeds: [], research_log: [], brand: null,
+    research: { start: 0, pictures: [], picture_count: 0, assets: [], clips: [], notes: [] },
+    workers: [], cuts: [], winner: null, winner_chosen: false, decision: null, final: null, traces: null, memory: [], cost: null,
+    run_root: null, notes: [], team: [], audio: null, starting: true };
+}
 function pick(id) {
+  ui.pending = null;
   ui.run = id; ui.st = null; ui.cut = null; ui.node = null; ui.follow = true; ui.compare = false;
   history.replaceState(null, "", "#" + encodeURIComponent(id));
   for (const k of Object.keys(last)) delete last[k];
@@ -714,9 +739,13 @@ async function startCx() {
   try {
     const r = await post("/api/start", { text: cx.text, spec: cx.spec, answers: cx.answers, refs: cx.refs.filter((x) => x.path), team: KINDS.filter((k) => cx.team[k.id]).map((k) => ({ agent: k.id, n: cx.team[k.id] })), minutes: cx.minutes });
     if (r.error) throw new Error(r.error);
+    const sp_product = cx.spec.product, minutes = cx.minutes;
     Object.assign(cx, { text: "", refs: [], history: [], spec: null, answers: {}, busy: false }); saveCx();
-    compose(false);
-    setTimeout(async () => { await pollRuns(); pick(r.run); renderRuns(); }, 2500);  // run.py archives the old run and writes its first event
+    const since = Date.now() / 1000;
+    pick(r.run);
+    ui.pending = { run: r.run, since };
+    ui.st = startingState(r.run, sp_product, since, minutes); ui.fetched = Date.now();
+    compose(false); pollRuns();
   } catch (e) { cx.busy = false; cx.history.push({ role: "planner", error: String(e.message || e) }); renderCx(); }
 }
 async function uploadRef(f) {
@@ -747,7 +776,27 @@ $("composer").addEventListener("drop", (e) => { e.preventDefault(); $("cxbox").c
 
 // ---------- tree ----------
 const NW = 250, GAP_X = 18, GAP_Y = 34, H = { root: 56, worker: 70, idea: 178, ghost: 70 };
+const RW = 430;  // the starting program while research runs
+const researching = (st) => !st.workers.length && st.status === "running";
+function rootSteps(st) {  // research as a short list for the starting program node
+  const r = st.research || {}, el = elapsedNow(), stage = (st.stages.filter((s) => s.end == null).pop() || {}).name;
+  const g = r.gather, gr = (g && g.result) || {}, nopage = g && !gr.ok && /no url/i.test(gr.why || ""), gt = g ? g.t : null, inR = stage === "research";
+  const t = (a, b) => (a != null && b != null ? mmss(b - a) : ""), on = (a) => (a != null ? mmss(el - a) : "");
+  const truths = ((st.task || {}).truths || []).length;
+  return [
+    { state: g ? (gr.ok ? "done" : nopage ? "skip" : "fail") : inR ? "now" : "wait", title: nopage ? "No product page in the brief" : "Read the brand's page",
+      time: g ? (nopage ? "" : t(r.start, g.t)) : inR ? on(r.start) : "",
+      detail: g ? (gr.ok ? `${gr.images_found || 0} pictures found${(gr.fonts || []).length ? `, fonts ${gr.fonts.slice(0, 2).join(", ")}` : ""}` : nopage ? "Working from the brief and a web search" : gr.why || "") : "Opening the page and every picture on it" },
+    { state: r.look ? (r.look.error ? "fail" : "done") : g && inR ? "now" : "wait", title: "Studying how the brand looks", time: r.look ? t(gt, r.look.t) : g && inR ? on(gt) : "",
+      detail: r.look ? `${r.assets.length} product photo${r.assets.length === 1 ? "" : "s"} picked` : "Colours, type, how it frames the product" },
+    { state: r.dig ? (r.dig.error ? "fail" : "done") : g && inR ? "now" : "wait", title: "Digging for truths and the brand's ads", time: r.dig ? t(gt, r.dig.t) : g && inR ? on(gt) : "",
+      detail: r.dig ? (truths ? `${truths} product truths a camera can show` : "Done") : "Searching the web" },
+    { state: (st.seeds || []).length ? "done" : stage === "task" ? "now" : "wait", title: "Giving each agent a starting point", time: "",
+      detail: (st.seeds || []).length ? `${st.seeds.length} agents ready` : "" },
+  ];
+}
 function buildTree(st) {
+  const big = researching(st);
   const nodes = { root: { id: "root", kind: "root", kids: [] } };
   for (const w of st.workers) {
     const wk = "worker:" + w.index;
@@ -767,13 +816,15 @@ function buildTree(st) {
       nodes[best].kids.push(g);
     }
   }
-  const width = {};
-  const measure = (id) => { const n = nodes[id]; const kw = n.kids.map(measure); width[id] = Math.max(NW, kw.reduce((a, b) => a + b, 0) + GAP_X * Math.max(0, kw.length - 1)); return width[id]; };
+  const width = {}, nw = (id) => (id === "root" && big ? RW : NW);
+  const rr = st.research || {}, hasPics = ((rr.assets || []).length || (rr.pictures || []).length) > 0;
+  const hOf = (n) => (n.id !== "root" ? H[n.kind] : big ? (hasPics ? 272 : 196) : H.root);
+  const measure = (id) => { const n = nodes[id]; const kw = n.kids.map(measure); width[id] = Math.max(nw(id), kw.reduce((a, b) => a + b, 0) + GAP_X * Math.max(0, kw.length - 1)); return width[id]; };
   measure("root");
   const pos = {};
   const place = (id, x, y) => {
-    const n = nodes[id], h = H[n.kind];
-    pos[id] = { x: x + width[id] / 2 - NW / 2, y, h };
+    const n = nodes[id], h = hOf(n);
+    pos[id] = { x: x + width[id] / 2 - nw(id) / 2, y, h, w: nw(id) };
     const total = n.kids.reduce((a, k) => a + width[k], 0) + GAP_X * Math.max(0, n.kids.length - 1);
     let cx = x + (width[id] - total) / 2;
     for (const k of n.kids) { place(k, cx, y + h + GAP_Y); cx += width[k] + GAP_X; }
@@ -782,25 +833,29 @@ function buildTree(st) {
   const height = Math.max(...Object.values(pos).map((p) => p.y + p.h));
   return { nodes, pos, width: width.root, height };
 }
-function renderResearchView() {
-  const st = ui.st, el = $("rsview");
-  const before = st && !st.workers.length && st.status === "running";
-  if (el.hidden === before) el.hidden = !before;
-  if (before) put(el, `<div class="wrap"><h1>Researching ${esc(shortName(st.product))}</h1><p class="lede">Before any agent starts, the run reads the brand's page, studies how it looks, digs for facts a camera could show, and gives each agent its own starting point.</p>${researchHtml(st, true)}</div>`);
-}
 function renderTree() {
-  renderResearchView();
   const st = ui.st, { nodes, pos, width, height } = buildTree(st);
   let edges = "", html = "";
   for (const n of Object.values(nodes)) for (const k of n.kids) {
-    const a = pos[n.id], b = pos[k], x1 = a.x + NW / 2, y1 = a.y + a.h, x2 = b.x + NW / 2, y2 = b.y, my = y1 + GAP_Y / 2;
+    const a = pos[n.id], b = pos[k], x1 = a.x + a.w / 2, y1 = a.y + a.h, x2 = b.x + b.w / 2, y2 = b.y, my = y1 + GAP_Y / 2;
     edges += `<path class="${nodes[k].edge}" d="M${x1} ${y1} V${my} H${x2} V${y2}"/>`;
   }
   for (const n of Object.values(nodes)) {
-    const p = pos[n.id], style = `left:${p.x}px;top:${p.y}px;width:${NW}px;height:${p.h}px`;
+    const p = pos[n.id], style = `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px`;
     if (n.kind === "root") {
-      html += `<div class="node root ${ui.node === "root" ? "sel" : ""}" style="${style}"><button class="pick" data-node="root" aria-label="Brief and starting program"></button>
-        <span><b>Starting program</b><br><small>The baseline every agent copies</small></span><small>Brief</small></div>`;
+      const r = st.research || {};
+      if (researching(st)) {  // research happens inside the starting program, before the agents branch out of it
+        const steps = rootSteps(st), now = steps.find((x) => x.state === "now");
+        const pics = (r.assets.length ? r.assets : r.pictures).slice(0, 6);
+        html += `<div class="node root big ${ui.node === "root" ? "sel" : ""}" style="${style}"><button class="pick" data-node="root" aria-label="Brief and research"></button>
+          <div class="rt-head"><b>Starting program</b><small>${st.starting ? "Starting the run" : now ? esc(now.title) : "Research done"}</small></div>
+          <ol class="rt">${steps.map((x) => `<li class="${x.state}"><i aria-hidden="true"></i><span>${esc(x.title)}<small>${esc(x.state === "wait" ? "" : x.detail)}</small></span><span class="num">${esc(x.time)}</span></li>`).join("")}</ol>
+          ${pics.length ? `<div class="rt-pics">${pics.map((u) => `<img src="${file(u)}" alt="">`).join("")}</div>` : ""}</div>`;
+      } else {
+        const sum = r.gather ? [r.built ? `Researched in ${mmss(r.built.t - (r.start || 0))}` : "", r.assets.length ? `${r.assets.length} product photos` : "", ((st.task || {}).truths || []).length ? `${st.task.truths.length} truths` : ""].filter(Boolean).join(", ") : "";
+        html += `<div class="node root ${ui.node === "root" ? "sel" : ""}" style="${style}"><button class="pick" data-node="root" aria-label="Brief and starting program"></button>
+          <span><b>Starting program</b><br><small>${esc(sum || "The baseline every agent copies")}</small></span><small>Brief</small></div>`;
+      }
     } else if (n.kind === "worker") {
       const w = n.w, live = !w.finished && !w.stalled && st.status === "running";
       const lastLine = live && w.live.length ? w.live[w.live.length - 1] : null;
@@ -1138,8 +1193,9 @@ function researchHtml(st, big) {
   const g = r.gather, gr = (g && g.result) || {};
   let h = `<ol class="rs ${big ? "big" : ""}">`;
   // 1 read the page
-  h += step(g ? (gr.ok ? "done" : "fail") : stage === "research" ? "now" : "wait", "Read the brand's page", g ? took(r.start, g.t) : stage === "research" ? going(r.start) : "",
-    g ? `<p>${gr.ok ? `${gr.text_chars || 0} characters of text, ${gr.images_found || 0} pictures found, ${gr.images_kept || 0} kept${(gr.fonts || []).length ? `, fonts ${esc(gr.fonts.join(", "))}` : ""}` : esc(gr.why || "The page could not be read")}</p>` +
+  const nopage = g && !gr.ok && /no url/i.test(gr.why || "");
+  h += step(g ? (gr.ok ? "done" : nopage ? "skip" : "fail") : stage === "research" ? "now" : "wait", nopage ? "No product page to read" : "Read the brand's page", g ? (nopage ? "" : took(r.start, g.t)) : stage === "research" ? going(r.start) : "",
+    g ? `<p>${gr.ok ? `${gr.text_chars || 0} characters of text, ${gr.images_found || 0} pictures found, ${gr.images_kept || 0} kept${(gr.fonts || []).length ? `, fonts ${esc(gr.fonts.join(", "))}` : ""}` : nopage ? "The brief names no page, so research works from the brief and a web search instead." : esc(gr.why || "The page could not be read")}</p>` +
       `<div class="rs-pics">${r.site ? `<a href="${file(r.site)}" target="_blank"><img class="site" src="${file(r.site)}" alt="The brand's page"></a>` : ""}${r.pictures.slice(0, big ? 10 : 6).map((p) => `<img src="${file(p)}" alt="" loading="lazy">`).join("")}${r.picture_count > (big ? 10 : 6) ? `<span class="more">+${r.picture_count - (big ? 10 : 6)}</span>` : ""}</div>` : "");
   // 2 and 3 run side by side once the page is read
   const look = r.look, dig = r.dig, gt = g ? g.t : null;
