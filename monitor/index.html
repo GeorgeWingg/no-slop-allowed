@@ -593,13 +593,14 @@ function renderClock() {
 // ---------- new run ----------
 // The harnesses run.py --agents accepts. One Sakana loop per kind, side by side; the best cut across all of them wins.
 const KINDS = [{ id: "claude:sonnet", name: "Sonnet", via: "Claude Code" }, { id: "claude:opus", name: "Opus", via: "Claude Code" },
-  { id: "antigravity", name: "Gemini", via: "Antigravity" }];
-const cx = { text: "", refs: [], history: [], spec: null, answers: {}, team: { "claude:sonnet": 2, "claude:opus": 1, "antigravity": 1 }, minutes: 20, busy: false };
+  { id: "antigravity", name: "Gemini", via: "Antigravity", slow: true }];
+const cx = { text: "", refs: [], history: [], spec: null, answers: {}, team: { "claude:sonnet": 2, "claude:opus": 1 }, minutes: 20, busy: false };
 const MAX_TEAM = 6;  // run.py --max-workers: a bigger team is cut down to six without saying so
 const teamSize = () => Object.values(cx.team).reduce((a, b) => a + b, 0);
 const teamWords = () => KINDS.filter((k) => cx.team[k.id]).map((k) => `${cx.team[k.id]} ${k.name}`).join(", ");
 try { const saved = JSON.parse(store.get("lb.newrun.v2") || "{}"); delete saved.agents; Object.assign(cx, saved, { busy: false }); cx.minutes = Math.max(15, Math.min(60, Number(cx.minutes) || 20)); if (!cx.team || typeof cx.team !== "object") cx.team = { "claude:sonnet": 3 };
-  for (const k of Object.keys(cx.team)) if (!KINDS.some((x) => x.id === k)) delete cx.team[k];  /* drop a kind that is no longer offered */
+  for (const k of Object.keys(cx.team)) if (!KINDS.some((x) => x.id === k)) delete cx.team[k];
+  if (JSON.stringify(cx.team) === JSON.stringify({ "claude:sonnet": 2, "claude:opus": 1, "antigravity": 1 })) cx.team = { "claude:sonnet": 2, "claude:opus": 1 };  /* the old default had Gemini */  /* drop a kind that is no longer offered */
 } catch (e) {}
 const saveCx = () => store.set("lb.newrun.v2", JSON.stringify({ text: $("cxtext").value, refs: cx.refs.filter((r) => r.path), history: cx.history, spec: cx.spec, answers: cx.answers, team: cx.team, minutes: cx.minutes }));
 function freshCx() {
@@ -629,7 +630,7 @@ function specHtml(sp) {
 function renderTeamPop() {
   const groups = [...new Set(KINDS.map((k) => k.via))];
   put($("teampop"), groups.map((g) => `<div class="tp-h">${esc(g)}</div>` + KINDS.filter((k) => k.via === g).map((k) => { const n = cx.team[k.id] || 0;
-    return `<div class="tp-row"><span class="nm">${k.name}${k.note ? `<small>${esc(k.note)}</small>` : ""}</span><span class="step"><button type="button" data-tm="${k.id}" data-d="-1" aria-label="One fewer ${k.name}" ${n ? "" : "disabled"}>−</button><b>${n}</b><button type="button" data-tm="${k.id}" data-d="1" aria-label="One more ${k.name}" ${teamSize() >= MAX_TEAM ? "disabled" : ""}>+</button></span></div>`; }).join("")).join(""));
+    return `<div class="tp-row"><span class="nm">${k.name}${k.slow ? ` <span class="who">slow, not yet making cuts</span>` : ""}</span><span class="step"><button type="button" data-tm="${k.id}" data-d="-1" aria-label="One fewer ${k.name}" ${n ? "" : "disabled"}>−</button><b>${n}</b><button type="button" data-tm="${k.id}" data-d="1" aria-label="One more ${k.name}" ${teamSize() >= MAX_TEAM ? "disabled" : ""}>+</button></span></div>`; }).join("")).join(""));
 }
 function teamPop(open) {
   $("teampop").hidden = !open; $("teambtn").setAttribute("aria-expanded", String(open));
