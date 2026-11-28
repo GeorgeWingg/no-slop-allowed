@@ -1,0 +1,33 @@
+{
+  "_comment": "Candidate fal endpoints. Unverified: confirm each id with a real call in #9 before trusting the model sheet.",
+  "still_fast": {
+    "model": "fal-ai/flux/schnell",
+    "price_usd": 0.003,
+    "params": { "image_size": "portrait_16_9", "num_images": 1, "enable_safety_checker": false }
+  },
+  "still": {
+    "model": "fal-ai/flux-pro/v1.1",
+    "price_usd": 0.05,
+    "params": { "image_size": "portrait_16_9", "num_images": 1, "enable_safety_checker": false }
+  },
+  "i2v_draft": {
+    "model": "fal-ai/bytedance/seedance/v1/lite/image-to-video",
+    "price_usd_per_second": 0.13,
+    "params": { "resolution": "480p", "camera_fixed": false }
+  },
+  "i2v_final": {
+    "model": "fal-ai/bytedance/seedance/v1/pro/image-to-video",
+    "price_usd_per_second": 0.3,
+    "params": { "resolution": "720p", "camera_fixed": false }
+  },
+  "tts": {
+    "model": "fal-ai/elevenlabs/tts/eleven-v3",
+    "price_usd": 0.02,
+    "params": { "stability": 0.5, "similarity_boost": 0.75 }
+  },
+  "music": {
+    "model": "fal-ai/lyria2",
+    "price_usd": 0.08,
+    "params": {}
+  }
+}

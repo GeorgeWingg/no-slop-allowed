@@ -11,3 +11,11 @@ dist/
 build/
 *.log
 *.tmp
+
+# generated media: keep only the real finals and their traces
+outputs/.cache/
+outputs/events.jsonl
+outputs/dry/
+outputs/smoke/
+outputs/*/work/
+outputs/*/frame-*.png
