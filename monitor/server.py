@@ -354,8 +354,9 @@ def worker_state(wdir: Path, t0: float, now: float, attempts: list[dict] | None 
         ideas[-1]["active"] = True
     best = max((c["score"] for c in cuts if c["score"] is not None), default=None)
     end_t = max([c["end"] for c in clips if c["end"] is not None], default=None)
+    lane = activity(clips, wdir / "ideas", cuts, t0, (min(now, (last_seen or now) + 150)) - t0)
     return {"name": wdir.name, "index": index, "state": state, "finished": finished, "last_seen": last_seen,
-            "clips": clips, "ideas": ideas, "live": live, "best": best, "end": end_t,
+            "clips": clips, "ideas": ideas, "live": live, "best": best, "end": end_t, "lane": lane,
             "active_log": rel(active_log) if active_log else None, "_cuts": cuts}
 
 
@@ -369,8 +370,9 @@ def version_state(idir: Path, pdir: Path, n: int, t0: float) -> dict:
     correct = load(pdir / "correct.json", {}) or {}
     attempts = sorted((idir / ".evaluation_outputs" / pdir.name).glob("attempt_*"), key=lambda p: p.stat().st_mtime)
     att = attempts[-1] if attempts else None
-    phase, eval_start, eval_end = "writing", None, None
+    phase, eval_start, eval_end, judge_start = "writing", None, None, None
     video = frames = sheet = None
+    media: list[dict] = []
     if att:
         eval_start = born(att) - t0
         att_metrics = att / "metrics.json"
@@ -387,6 +389,14 @@ def version_state(idir: Path, pdir: Path, n: int, t0: float) -> dict:
         video = rel(att / "render" / "final.mp4")
         frames = [rel(p) for p in sorted(att.glob("frame_*.jpg"))]
         sheet = rel(att / "contact_sheet.jpg")
+        if (att / "contact_sheet.jpg").exists():  # the evaluator writes the sheet right before calling the judge
+            judge_start = born(att / "contact_sheet.jpg") - t0
+        render_dir = att / "render"
+        if render_dir.is_dir():
+            for m in sorted(render_dir.iterdir()):
+                if m.is_file() and m.name not in ("final.mp4", "audio.wav") and m.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".wav", ".mp3"):
+                    media.append({"t": born(m) - t0, "name": m.name, "path": rel(m),
+                                  "kind": "video" if m.suffix.lower() in (".mp4", ".mov") else "audio" if m.suffix.lower() in (".wav", ".mp3") else "image"})
     elif metrics:
         phase = "judged"
     public = (metrics or {}).get("public") or {}
@@ -395,6 +405,7 @@ def version_state(idir: Path, pdir: Path, n: int, t0: float) -> dict:
     judge = public.get("judge")
     fails = public.get("gate_failures") or []
     return {"n": n, "phase": phase, "started": born(pdir) - t0, "eval_start": eval_start, "eval_end": eval_end,
+            "judge_start": judge_start, "media": media,
             "score": num((metrics or {}).get("combined_score")) if metrics else None,
             "correct": bool(correct.get("correct")) if correct else (not fails if metrics else False),
             "message": correct.get("message") or (metrics or {}).get("error"),
@@ -405,6 +416,156 @@ def version_state(idir: Path, pdir: Path, n: int, t0: float) -> dict:
 
 
 # ---------- agent logs ----------
+
+_tool_cache: dict = {}
+
+
+def tool_events(path: Path) -> tuple[list[dict], dict]:
+    """Every tool call in a coding agent's stream, with when it started and when its result came back.
+    Parsed incrementally: logs run to megabytes and the page polls every two seconds."""
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return [], {}
+    c = _tool_cache.get(str(path))
+    if c is None or size < c["offset"]:
+        c = {"offset": 0, "calls": [], "results": {}, "partial": b""}
+        _tool_cache[str(path)] = c
+    if size > c["offset"]:
+        with path.open("rb") as f:
+            f.seek(c["offset"])
+            chunk = c["partial"] + f.read(size - c["offset"])
+        c["offset"] = size
+        lines = chunk.split(b"\n")
+        c["partial"] = lines.pop()  # an unfinished last line waits for the next read
+        for raw in lines:
+            head = raw[:80]
+            if b'"type":"assistant"' not in head and b'"type":"user"' not in head:
+                continue
+            try:
+                e = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            ts = epoch(e.get("timestamp"))
+            for b in (e.get("message") or {}).get("content") or []:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "tool_use":
+                    c["calls"].append({"id": b.get("id"), "ts": ts, "tool": b.get("name"), "input": b.get("input") or {}})
+                elif b.get("type") == "tool_result" and b.get("tool_use_id"):
+                    c["results"][b["tool_use_id"]] = ts
+    if len(_tool_cache) > 200:
+        _tool_cache.clear()
+    return c["calls"], c["results"]
+
+
+def classify(call: dict) -> tuple[str, int | None]:
+    """What a tool call means for the ad: (activity, version number if it touches one)."""
+    tool, inp = call["tool"], call["input"]
+    text = json.dumps(inp)[:2000]
+    ms = [int(x) for x in re.findall(r"program_(\d+)", text)]
+    v = max(ms) if ms and max(ms) > 0 else None
+    if tool == "Skill":
+        return {"edit-program": "code", "verify-rubrics": "check", "memory-log": "notes", "create-idea": "idea",
+                "evaluate-program": "look"}.get(str(inp.get("skill")), "look"), v
+    if tool in ("TaskOutput", "BashOutput", "Monitor", "ScheduleWakeup"):
+        return "wait", v
+    if tool == "Bash":
+        cmd = str(inp.get("command", ""))
+        if re.search(r"codex_image_gen|imagegen|fal_still|fal_animate|queue\.fal\.run", cmd):
+            return "gen", v
+        if re.search(r"(^|[;&|]\s*)(until|while)\b|\bsleep\s+\d", cmd):
+            return "wait", v
+        if re.search(r"evaluate_program|evaluate\.py\s+--", cmd):  # running the evaluator, not reading it
+            return "render", v
+        return "look", v
+    if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+        path = str(inp.get("file_path", ""))
+        if "program_" in path or path.endswith((".py", ".toml")):
+            return "code", v
+        return "notes", v
+    return "look", v
+
+
+def paint(segs: list[dict], seg: dict) -> list[dict]:
+    """Lay a segment over a sorted, non-overlapping list, cutting whatever it covers."""
+    a, b = seg["start"], seg["end"]
+    if b <= a:
+        return segs
+    out = []
+    for s in segs:
+        if s["end"] <= a or s["start"] >= b:
+            out.append(s)
+            continue
+        if s["start"] < a:
+            out.append({**s, "end": a, "open": False})
+        if s["end"] > b:
+            out.append({**s, "start": b})
+    out.append(seg)
+    return sorted(out, key=lambda s: s["start"])
+
+
+def activity(clips: list[dict], ideas_dir: Path, cuts: list[dict], t0: float, now_t: float) -> list[dict]:
+    """One agent's time, cut into what it was doing: writing the idea, reading, coding, rendering,
+    judging, checking its rubrics, writing notes, or waiting on Sakana's own bookkeeping between steps."""
+    segs: list[dict] = []
+    prev_end = None
+    for clip in clips:
+        open_ = clip["end"] is None
+        end = now_t if open_ else clip["end"]
+        if prev_end is not None and clip["start"] - prev_end > 2:
+            segs.append({"kind": "harness", "start": prev_end, "end": clip["start"], "open": False})
+        prev_end = end
+        if clip["kind"] == "idea":
+            segs.append({"kind": "idea", "start": clip["start"], "end": end, "open": open_, "title": clip.get("title")})
+            continue
+        # The time before a tool call is the model producing it (a long Write is mostly typing the program),
+        # and the time until its result is the tool running. Both belong to that call's activity.
+        lane = []
+        cursor = clip["start"]
+        log = newest((ideas_dir / clip["idea_dir"]).glob("agent_*.log")) if clip.get("idea_dir") else None
+        if log:
+            calls, results = tool_events(log)
+            calls = [c for c in calls if c["ts"] and clip["start"] - 1 <= c["ts"] - t0 <= end + 1]
+            for call in calls:
+                kind, v = classify(call)
+                a = call["ts"] - t0
+                done = results.get(call["id"])
+                b = min(end, (done - t0) if done else end)
+                if a - cursor > 0.05:
+                    lane = paint(lane, {"kind": kind, "start": cursor, "end": min(a, end), "v": v, "open": False})
+                pending = done is None
+                lane = paint(lane, {"kind": kind, "start": min(a, end), "end": max(min(a, end), b), "v": v, "open": open_ and pending})
+                cursor = max(cursor, b if not pending else end)
+        if end - cursor > 0.05:  # no tool call yet: the model is still thinking or typing
+            lane = paint(lane, {"kind": "think", "start": cursor, "end": end, "open": open_})
+        for cut in (c for c in cuts if c["idea"] == clip.get("idea_dir") and c["eval_start"] is not None):
+            e_end = cut["eval_end"] if cut["eval_end"] is not None else end
+            j = cut["judge_start"]
+            live = cut["eval_end"] is None and open_
+            lane = paint(lane, {"kind": "render", "start": cut["eval_start"], "end": j if j is not None else e_end,
+                                "v": cut["n"], "cut": cut["id"], "open": live and j is None})
+            if j is not None:
+                lane = paint(lane, {"kind": "judge", "start": j, "end": e_end, "v": cut["n"], "cut": cut["id"], "open": live})
+        for s in lane:  # name the version a stretch of reading or coding belongs to
+            s.setdefault("title", clip.get("title"))
+        segs.extend(lane)
+    merged: list[dict] = []
+    for s in segs:
+        if s["end"] - s["start"] < 0.05:
+            continue
+        m = merged[-1] if merged else None
+        same = m and m["kind"] == s["kind"] and abs(m["end"] - s["start"]) < 0.5 and (
+            not m.get("cut") or not s.get("cut") or m.get("cut") == s.get("cut")) and (
+            m.get("v") == s.get("v") or not m.get("v") or not s.get("v") or s["kind"] in ("look", "think", "check", "notes", "wait"))
+        if same:
+            m["end"], m["open"] = s["end"], s["open"]
+            m["v"], m["cut"] = m.get("v") or s.get("v"), m.get("cut") or s.get("cut")
+        else:
+            merged.append(dict(s))
+    for s in merged:
+        s["start"], s["end"] = round(s["start"], 1), round(s["end"], 1)
+    return merged
 
 _digest_cache: dict = {}
 

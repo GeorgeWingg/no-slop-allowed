@@ -56,8 +56,15 @@ header { display: flex; align-items: center; gap: 20px; padding: 10px 18px; bord
 
 /* ---------- main: tree + inspector ---------- */
 main { display: grid; grid-template-columns: minmax(0, 1fr) 480px; min-height: 0; }
-#treebox { overflow: auto; position: relative; min-height: 0; padding-top: 18px; }
-#tree { position: relative; transform-origin: 0 0; margin: 0 auto; }
+#treebox { overflow: hidden; position: relative; min-height: 0; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+#treebox.dragging { cursor: grabbing; }
+#tree { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.canvas-ctl { position: absolute; right: 14px; top: 12px; z-index: 6; display: flex; align-items: center; gap: 2px; background: var(--paper);
+  border: 1px solid var(--rule); border-radius: 5px; padding: 2px; cursor: default; }
+.canvas-ctl button { min-width: 28px; height: 26px; border-radius: 3px; text-align: center; padding: 0 8px; font-size: 13px; }
+.canvas-ctl button:hover { background: #E6E9E5; }
+.canvas-ctl button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.canvas-ctl .z { font: 600 13px/1 var(--num); color: var(--soft); min-width: 42px; text-align: center; }
 #tree svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 #tree svg path { fill: none; stroke: #9AA29E; stroke-width: 1.5; }
 #tree svg path.best { stroke: var(--ink); stroke-width: 2.5; }
@@ -108,13 +115,28 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 480px; min-height: 0
 .ctls { display: flex; gap: 6px; }
 .ctl { background: #DDE1DC; border-radius: 4px; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
 .ctl[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-.strip { grid-column: 1 / -1; position: relative; height: 46px; background: var(--film); border-radius: 3px; overflow: hidden; cursor: pointer; display: flex; }
-.strip img { height: 100%; flex: 1 1 0; min-width: 0; object-fit: cover; opacity: .9; }
-.strip .hits { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: rgba(0,0,0,.55); }
-.strip .hit { position: absolute; bottom: 0; width: 2px; height: 8px; background: var(--bulb); }
-.strip .gap { position: absolute; bottom: 0; height: 8px; background: var(--cut); opacity: .7; }
-.strip .head { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
-.time { font: 700 16px/1 var(--num); color: var(--soft); }
+/* the video's own timeline: seconds of the cut, frames, sound, and the judge's notes pinned where they apply */
+.vt { grid-column: 1 / -1; position: relative; cursor: pointer; padding-top: 16px; }
+.vt-ruler { position: absolute; left: 0; right: 0; top: 0; height: 16px; }
+.vt-ruler span { position: absolute; top: 0; transform: translateX(-50%); font: 600 12px/14px var(--num); color: var(--soft); }
+.vt-ruler span:first-child { transform: none; } .vt-ruler span.end { transform: translateX(-100%); }
+.vt-frames { height: 46px; background: var(--film); border-radius: 3px 3px 0 0; overflow: hidden; display: flex; }
+.vt-frames img { height: 100%; flex: 1 1 0; min-width: 0; object-fit: cover; opacity: .9; }
+.vt-sound { position: relative; height: 8px; background: #2B3034; border-radius: 0 0 3px 3px; }
+.vt-sound .hit { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--bulb); }
+.vt-sound .gap { position: absolute; top: 0; bottom: 0; background: var(--cut); opacity: .75; }
+.vt-pins { position: relative; height: 22px; }
+.pin { position: absolute; top: 4px; transform: translateX(-50%); width: 18px; height: 18px; border-radius: 50%; font: 700 12px/18px var(--num);
+  text-align: center; color: #fff; background: #3C4240; }
+.pin.good { background: #1F6B45; } .pin.bad { background: var(--cut); } .pin.scroll { background: var(--ink); border-radius: 3px; width: auto; padding: 0 5px; font: 600 11px/18px var(--text); }
+.pin::before { content: ""; position: absolute; left: 50%; top: -6px; height: 6px; border-left: 1.5px solid currentColor; }
+.pin.on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
+.vt .head { position: absolute; top: 16px; height: 54px; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; }
+.vtnote { grid-column: 1 / -1; min-height: 20px; font-size: 13px; line-height: 1.35; color: #3C4240; }
+.vtnote b { font: 700 14px/1 var(--num); margin-right: 6px; }
+.vtnote.bad b { color: var(--cut); } .vtnote.good b { color: #1F6B45; }
+.moment { display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--rule); width: 100%; }
+.moment b { font: 700 17px/1.1 var(--num); } .moment.bad b { color: var(--cut); } .moment.good b { color: #1F6B45; }
 .tabsw { min-height: 0; display: flex; flex-direction: column; }
 .tabs { display: flex; gap: 2px; padding: 4px 10px 0; border-bottom: 1px solid var(--rule); overflow-x: auto; }
 .tabs button { padding: 6px 9px 8px; color: var(--soft); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
@@ -148,47 +170,70 @@ details { border-top: 1px solid var(--rule); padding: 6px 0; } summary { cursor:
 details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Menlo, monospace; margin: 6px 0 0; max-height: 260px; overflow: auto; }
 .mem { padding: 8px 0; border-top: 1px solid var(--rule); }
 
-/* ---------- timeline ---------- */
+/* ---------- run timeline: time of day across the whole run, one row per agent ---------- */
 #tlwrap { border-top: 1px solid var(--rule); background: var(--paper); }
 .tlbar { display: flex; align-items: center; gap: 16px; padding: 0 18px; height: 30px; border-bottom: 1px solid #DEE2DD; }
-#tltoggle { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; height: 100%; }
+#tltoggle { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; height: 100%; white-space: nowrap; }
 #tltoggle .chev { width: 8px; height: 8px; border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s; }
 #tltoggle[aria-expanded="false"] .chev { transform: rotate(-135deg) translate(-2px, -2px); }
 .tlsum { font-size: 13px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.tlsum b { color: var(--ink); font-weight: 600; } .tlsum .on { color: #8A6A00; }
+.tlsum b { color: var(--ink); font-weight: 600; } .tlsum .on { color: #6B5300; }
 #tlwrap.folded .tlbar { border-bottom: 0; }
 #tlwrap.folded #timeline { display: none; }
-#timeline { max-height: 28vh; overflow-y: auto; }
+#timeline { max-height: 34vh; overflow-y: auto; }
 @media (prefers-reduced-motion: reduce) { #tltoggle .chev { transition: none; } }
-.tl { display: grid; grid-template-columns: 170px minmax(0, 1fr); }
-.tl .lab { padding: 3px 10px 3px 18px; border-bottom: 1px solid #DEE2DD; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
-.tl .lab b { font-weight: 600; } .tl .lab .on { color: #8A6A00; } .tl .lab .dim { color: var(--soft); }
-.tl .track { position: relative; height: 32px; border-bottom: 1px solid #DEE2DD; border-left: 1px solid var(--rule); }
-.tl .ruler { height: 22px; position: sticky; top: 0; background: var(--paper); z-index: 3; line-height: 18px; }
-.tl .lab.ruler { font-size: 12px; color: var(--soft); }
-.tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid #DADED9; font: 600 13px/22px var(--num); color: var(--soft); padding-left: 4px; }
-.track .grid { position: absolute; top: 0; bottom: 0; border-left: 1px solid #E4E7E3; }
-.clip { position: absolute; top: 4px; height: 24px; border-radius: 3px; overflow: hidden; white-space: nowrap; font-size: 12px; line-height: 24px; padding: 0 6px; min-width: 3px; }
-.clip.stage { background: #D6DAD5; }
-.clip.idea { background: var(--idea); }
-.clip.ver { background: var(--film); color: #fff; display: flex; justify-content: space-between; gap: 6px; padding-right: 0; }
-.clip.ver .sc { font: 700 17px/24px var(--num); padding: 0 6px; }
-.clip.ver .tail { position: absolute; top: 0; bottom: 0; right: 0; background: repeating-linear-gradient(135deg, rgba(255,255,255,.16) 0 3px, transparent 3px 7px); pointer-events: none; }
-.clip.ver.best { background: var(--bulb); color: var(--ink); }
-.clip.ver.best .tail { background: repeating-linear-gradient(135deg, rgba(0,0,0,.14) 0 3px, transparent 3px 7px); }
-.clip.ver.fail { background: var(--cut); }
-.clip.ver.sel { box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px var(--ink); z-index: 2; }
-.clip.wrap { background: #D6DAD5; color: var(--soft); }
-.clip.open::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 3px; background: var(--bulb); animation: blink 1s steps(2) infinite; }
+.tl { display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+.labs .lab { padding: 0 10px 0 18px; border-bottom: 1px solid #E2E5E1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; cursor: pointer; }
+.labs .lab.ruler { height: 38px; line-height: 50px; color: var(--soft); font-size: 12px; cursor: default; }
+.labs .lab.pipe { height: 26px; line-height: 26px; }
+.labs .lab.agent { height: 50px; padding-top: 6px; line-height: 1.3; }
+.labs .lab.agent small { display: block; font-size: 12px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
+.labs .lab.agent small.on { color: #6B5300; }
+.labs .lab.agent .best { font: 700 15px/1 var(--num); margin-left: 6px; color: var(--soft); }
+.labs .lab.sel { background: #E9ECE8; }
+.board { position: relative; border-left: 1px solid var(--rule); }
+.board .ruler { position: relative; height: 38px; border-bottom: 1px solid #E2E5E1; }
+.board .tick { position: absolute; bottom: 0; height: 16px; border-left: 1px solid #C9CEC9; font: 600 13px/16px var(--num); color: var(--soft); padding-left: 4px; white-space: nowrap; }
+.board .mark { position: absolute; top: 3px; font: 600 12px/16px var(--text); padding: 0 5px; border-radius: 2px; white-space: nowrap; }
+.board .mark.start { background: #DDE1DC; color: var(--ink); left: 2px; }
+.board .mark.dl { background: var(--cut); color: #fff; transform: translateX(-100%); }
+.board .mark.now { background: var(--bulb); color: var(--ink); }
+.board .mark.flip { transform: translateX(-100%); }
+.board .row { position: relative; border-bottom: 1px solid #E2E5E1; }
+.board .row.pipe { height: 26px; }
+.board .row.agent { height: 50px; }
+.board .grid { position: absolute; top: 0; bottom: 0; border-left: 1px solid #ECEEEA; }
+.board .line { position: absolute; top: 38px; bottom: 0; width: 0; z-index: 3; pointer-events: none; }
+.board .line.dl { border-left: 2px solid var(--cut); }
+.board .line.now { border-left: 2px solid var(--bulb); }
+.ideas { position: absolute; left: 0; right: 0; top: 4px; height: 17px; }
+.ispan { position: absolute; top: 0; height: 17px; border-left: 2px solid var(--ink); padding-left: 5px; font-size: 12px; line-height: 17px; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip { position: absolute; top: 0; transform: translateX(-100%); height: 17px; padding: 0 5px; border-radius: 2px; font: 700 13px/17px var(--num);
+  background: var(--ink); color: #fff; white-space: nowrap; z-index: 2; }
+.chip.best { background: var(--bulb); color: var(--ink); } .chip.fail { background: var(--cut); }
+.chip.sel { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--ink); }
+.band { position: absolute; left: 0; right: 0; top: 25px; height: 20px; }
+.row.pipe .band { top: 4px; height: 18px; }
+.seg { position: absolute; top: 0; bottom: 0; overflow: hidden; white-space: nowrap; font-size: 12px; line-height: 20px; padding: 0 5px;
+  border-right: 1px solid var(--paper); min-width: 2px; }
+.row.pipe .seg { line-height: 18px; }
+.seg.sel { box-shadow: inset 0 0 0 2px var(--bulb); }
+.k-stage { background: #D9DDD8; color: var(--ink); }
+.k-idea { background: var(--idea); color: var(--ink); }
+.k-look { background: #DCE0DB; color: #4C5350; }
+.k-think { background: repeating-linear-gradient(135deg, #E7E9E4 0 4px, #DADDD8 4px 8px); color: #4C5350; }
+.k-code { background: var(--ink); color: #fff; }
+.k-render { background: #4A5560; color: #fff; }
+.k-judge { background: #2F6B5A; color: #fff; }
+.k-gen { background: #8E6C2B; color: #fff; }
+.k-wait { background: #F1EFE8; color: #6B5300; box-shadow: inset 0 0 0 1px #D9CFA8; }
+.k-check { background: #A9B8A0; color: var(--ink); }
+.k-notes { background: #CFC7B3; color: var(--ink); }
+.k-harness { background: transparent; color: var(--soft); box-shadow: inset 0 0 0 1px #C9CEC9; }
+.seg.open::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 3px; background: var(--bulb); animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: .2; } }
-@media (prefers-reduced-motion: reduce) { .clip.open::after { animation: none; } }
-.vline { position: absolute; top: 0; bottom: 0; width: 0; z-index: 2; pointer-events: none; }
-.vline.deadline { border-left: 2px solid var(--cut); }
-.vline.now { border-left: 2px solid var(--bulb); }
-.vline span { position: absolute; top: 2px; left: 4px; font: 600 12px/1.3 var(--text); padding: 0 5px; border-radius: 2px; white-space: nowrap; }
-.vline.deadline span { background: var(--cut); color: #fff; }
-.vline.flip span { left: auto; right: 4px; }
-.vline.now span { background: var(--bulb); color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .seg.open::after { animation: none; } }
 
 @media (max-width: 1100px) {
   html, body { height: auto; }
@@ -197,7 +242,7 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
   #tlwrap { position: sticky; bottom: 0; z-index: 5; }
   #treebox { height: 70vh; } #insp { border-left: 0; border-top: 1px solid var(--rule); } .body { max-height: 70vh; }
   header { flex-wrap: wrap; } .clock .t { font-size: 30px; }
-  #timeline { max-height: none; overflow-x: auto; } .tl { min-width: 760px; }
+  #timeline { max-height: none; overflow-x: auto; } .tl { min-width: 860px; }
 }
 </style>
 </head>
@@ -208,7 +253,8 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
   <div class="clock" id="clock"></div>
 </header>
 <main>
-  <section id="treebox" aria-label="Idea tree">
+  <section id="treebox" aria-label="Idea tree. Drag to pan, scroll or pinch to zoom.">
+    <div class="canvas-ctl"><button data-zoom="out" aria-label="Zoom out">−</button><span class="z" id="zoomv">100%</span><button data-zoom="in" aria-label="Zoom in">+</button><button data-zoom="fit" id="fitbtn" title="Fit the whole tree (F)">Fit</button></div>
     <div id="tree"></div>
   </section>
   <section id="insp" aria-label="Inspector">
@@ -218,7 +264,7 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
   </section>
 </main>
 <section id="tlwrap" aria-label="Timeline">
-  <div class="tlbar"><button id="tltoggle" aria-expanded="true" aria-controls="timeline"><span class="chev" aria-hidden="true"></span>Timeline</button><span class="tlsum" id="tlsum"></span></div>
+  <div class="tlbar"><button id="tltoggle" aria-expanded="true" aria-controls="timeline"><span class="chev" aria-hidden="true"></span>Run timeline</button><span class="tlsum" id="tlsum"></span></div>
   <div id="timeline"></div>
 </section>
 
@@ -234,14 +280,14 @@ const mmss = (s) => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s /
 const nice = (s) => { s = String(s || "").replace(/_/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); };
 const score = (x) => (x == null ? "" : (Math.round(x * 10) / 10).toFixed(1));
 
-const ui = { run: null, runs: [], st: null, fetched: 0, cut: null, node: null, follow: true, tab: "Verdict", compare: false, sound: false,
+const ui = { view: { x: 0, y: 0, k: 1, fit: true }, justDragged: false, run: null, runs: [], st: null, fetched: 0, cut: null, node: null, follow: true, tab: "Verdict", compare: false, sound: false,
              log: { path: null, items: [] }, code: { path: null, text: "" } };
 const last = {};
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 function setFolded(f) {
   $("tlwrap").classList.toggle("folded", f); $("tltoggle").setAttribute("aria-expanded", String(!f));
   $("tltoggle").title = f ? "Show the timeline (T)" : "Hide the timeline (T)"; store.set("lb.timelineFolded", f ? "1" : "0");
-  last.tree = null; if (ui.st) renderTree();
+  last.tree = null; if (ui.st) { renderTree(); if (!f) { last.timeline = null; renderTimeline(); } }
 }
 function put(el, html) { if (last[el.id] !== html) { last[el.id] = html; el.innerHTML = html; return true; } return false; }
 async function getJSON(u) { const r = await fetch(u, { cache: "no-store" }); return r.json(); }
@@ -379,16 +425,58 @@ function renderTree() {
         <div class="vers">${thumbs}</div></div>`;
     }
   }
-  const box = $("treebox"), tree = $("tree");
-  const avail = box.clientWidth - 36, scale = Math.min(1, avail / width);
+  const tree = $("tree");
+  treeSize = { w: width, h: height };
   tree.style.width = width + "px"; tree.style.height = height + "px";
-  tree.style.transform = `scale(${scale})`;
-  tree.style.marginLeft = Math.max(18, (box.clientWidth - width * scale) / 2) + "px";
-  tree.style.marginBottom = (height * scale - height + 24) + "px";
   // keep hovering videos alive across polls: only rewrite when something changed
   const sig = html + edges;
   if (last.tree !== sig && !document.querySelector("#tree .ver video")) { last.tree = sig; tree.innerHTML = `<svg width="${width}" height="${height}">${edges}</svg>` + html; }
+  if (ui.view.fit) fitView(); else applyView();
 }
+
+// ---------- canvas: drag to pan, scroll or pinch to zoom, Fit to see everything ----------
+let treeSize = { w: 1, h: 1 };
+function applyView() {
+  const v = ui.view; $("tree").style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.k})`;
+  $("zoomv").textContent = Math.round(v.k * 100) + "%"; $("fitbtn").setAttribute("aria-pressed", String(v.fit));
+}
+function fitView() {
+  const b = $("treebox"), W = b.clientWidth, H = b.clientHeight;
+  const k = Math.max(0.3, Math.min(1, (W - 48) / treeSize.w, (H - 40) / treeSize.h));
+  ui.view = { k, x: (W - treeSize.w * k) / 2, y: Math.max(20, Math.min(40, (H - treeSize.h * k) / 2)), fit: true };
+  applyView();
+}
+function zoomAt(f, cx, cy) {
+  const v = ui.view, k = Math.min(2.5, Math.max(0.15, v.k * f));
+  v.x = cx - (cx - v.x) * (k / v.k); v.y = cy - (cy - v.y) * (k / v.k); v.k = k; v.fit = false; applyView();
+}
+(() => {
+  const box = $("treebox"); let drag = null;
+  box.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest(".canvas-ctl")) return;
+    drag = { x: e.clientX, y: e.clientY, vx: ui.view.x, vy: ui.view.y, id: e.pointerId, moved: false };
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    if (!drag.moved) { drag.moved = true; box.classList.add("dragging"); }
+    ui.view.x = drag.vx + dx; ui.view.y = drag.vy + dy; ui.view.fit = false; applyView();
+  });
+  window.addEventListener("pointerup", () => {
+    if (!drag) return;
+    if (drag.moved) { ui.justDragged = true; setTimeout(() => (ui.justDragged = false), 50); }
+    drag = null; box.classList.remove("dragging");
+  });
+  box.addEventListener("click", (e) => { if (ui.justDragged) { e.stopPropagation(); e.preventDefault(); } }, true);
+  box.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const r = box.getBoundingClientRect();
+    if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * 0.01), e.clientX - r.left, e.clientY - r.top);  // pinch, or ctrl/cmd + wheel
+    else { ui.view.x -= e.deltaX; ui.view.y -= e.deltaY; ui.view.fit = false; applyView(); }
+  }, { passive: false });
+  box.addEventListener("dblclick", (e) => { if (!e.target.closest(".node, .canvas-ctl")) fitView(); });
+})();
 
 // ---------- inspector ----------
 function selectedIdea() {
@@ -416,14 +504,44 @@ function renderPlayer() {
   const dur = c && c.probe ? c.probe.duration : 0, hits = c && c.audio ? c.audio.onsets_s || [] : [], gaps = c && c.audio ? c.audio.silent_stretches_s || [] : [];
   put($("bar"), c ? `<div class="what">${esc(c.idea_title)}<small>Agent ${c.worker}, version ${c.n}${c.score != null ? `, ${c.correct ? score(c.score) + " out of 10" : "failed the checks"}` : ""}</small></div>
     <div class="ctls"><button class="ctl" id="pp">Pause</button><button class="ctl" id="snd" aria-pressed="${ui.sound}">Sound</button>${vers.length > 1 ? `<button class="ctl" id="cmp" aria-pressed="${ui.compare}">All versions</button>` : ""}</div>
-    ${c.video ? `<div class="strip" id="strip" title="The frames the judge saw. Yellow marks are sound hits, red is silence. Click to jump.">${(c.frames || []).map((f) => `<img src="${file(f)}" alt="">`).join("")}
-      <div class="hits">${dur ? hits.map((t) => `<i class="hit" style="left:${(t / dur) * 100}%"></i>`).join("") + gaps.map((g) => `<i class="gap" style="left:${(g[0] / dur) * 100}%;width:${((g[1] - g[0]) / dur) * 100}%"></i>`).join("") : ""}</div><div class="head" id="head"></div></div>` : ""}`
+    ${c.video ? videoTimeline(c, dur, hits, gaps) : ""}`
     : `<div class="what">${esc(ui.node === "root" || !ui.node ? st.product : (selectedWorker() ? "Agent " + selectedWorker().index : ""))}<small>${ui.node === "root" || !ui.node ? "The brief, what research found, and the starting point each agent was given" : "Live"}</small></div>`);
+}
+function momentsOf(c) {  // the judge's notes pinned to seconds in the cut, plus where a cold viewer would scroll away
+  const j = c.judge || {}, out = (j.moments || []).map((m, i) => ({ ...m, n: i + 1 }));
+  const sa = String((j.cold_viewer || {}).scroll_away_at || ""), m = sa.match(/(\d+(?:\.\d+)?)\s*s/i);
+  if (m && !/^stayed/i.test(sa)) out.push({ t: parseFloat(m[1]), scroll: true, note: "A cold viewer would scroll away here: " + sa });
+  return out.sort((a, b) => a.t - b.t);
+}
+function videoTimeline(c, dur, hits, gaps) {
+  const at = (t) => (dur ? Math.min(100, Math.max(0, (t / dur) * 100)) : 0), step = dur > 16 ? 4 : 2;
+  let ruler = ""; for (let t = 0; t < dur - 0.6; t += step) ruler += `<span style="left:${at(t)}%">${t}s</span>`;
+  ruler += `<span class="end" style="left:100%">${dur.toFixed(1)}s</span>`;
+  const pins = momentsOf(c).map((m) => `<button class="pin ${m.scroll ? "scroll" : m.good ? "good" : "bad"}" data-seek="${m.t}" style="left:${at(m.t)}%" title="${m.t.toFixed(1)} s: ${esc(m.note)}">${m.scroll ? "scroll" : m.n}</button>`).join("");
+  return `<div class="vt" id="vt" title="This cut's own seconds. Frames the judge saw, sound hits in yellow, silence in red, and the judge's notes pinned where they apply. Click to jump.">
+    <div class="vt-ruler">${ruler}</div>
+    <div class="vt-frames">${(c.frames || []).map((f) => `<img src="${file(f)}" alt="">`).join("")}</div>
+    <div class="vt-sound">${dur ? hits.map((t) => `<i class="hit" style="left:${at(t)}%"></i>`).join("") + gaps.map((g) => `<i class="gap" style="left:${at(g[0])}%;width:${at(g[1]) - at(g[0])}%"></i>`).join("") : ""}</div>
+    <div class="vt-pins">${pins}</div><div class="head" id="head"></div></div>
+    <div class="vtnote" id="vtnote"></div>`;
 }
 const primary = () => { const f = [...document.querySelectorAll("#player figure")].find((x) => x.dataset.cut === ui.cut); return f && f.querySelector("video"); };
 function tick() {
   const v = primary(), head = $("head");
-  if (v && head && v.duration) head.style.left = (v.currentTime / v.duration) * 100 + "%";
+  if (v && head && v.duration) {
+    head.style.left = (v.currentTime / v.duration) * 100 + "%";
+    const c = cutById(ui.cut), note = $("vtnote");
+    if (c && note) {  // the judge's note for the moment now playing
+      const ms = momentsOf(c), m = ms.filter((x) => x.t <= v.currentTime + 0.3).pop() || null;
+      const key = m ? m.t + m.note : "none";
+      if (note.dataset.key !== key) {
+        note.dataset.key = key;
+        note.className = "vtnote" + (m ? (m.scroll ? "" : m.good ? " good" : " bad") : "");
+        note.innerHTML = m ? `<b>${m.t.toFixed(1)}s</b>${esc(m.note)}` : ms.length ? "" : `<span style="color:var(--soft)">${c.judge ? "This judge run gave no notes tied to moments." : ""}</span>`;
+        document.querySelectorAll("#vt .pin").forEach((p) => p.classList.toggle("on", m && Number(p.dataset.seek) === m.t));
+      }
+    }
+  }
   const pp = $("pp"); if (pp && v) { const t = v.paused ? "Play" : "Pause"; if (pp.textContent !== t) pp.textContent = t; }
   if (ui.st && ui.st.status === "running") { renderClock(); moveNow(); }
   requestAnimationFrame(tick);
@@ -470,6 +588,8 @@ function verdictHtml(st, c) {
   if (!j) return h;
   if (j.biggest_problem) h += `<div class="say"><b>Biggest problem</b>${esc(j.biggest_problem)}</div>`;
   if (j.best_thing) h += `<div class="say"><b>Best thing</b>${esc(j.best_thing)}</div>`;
+  const ms = momentsOf(c);
+  if (ms.length) h += `<h2>The judge, moment by moment</h2>` + ms.map((m) => `<button class="moment ${m.scroll ? "" : m.good ? "good" : "bad"}" data-seek="${m.t}"><b>${m.t.toFixed(1)}s</b><span>${esc(m.note)}</span></button>`).join("");
   const cold = j.cold_viewer || {};
   h += `<h2>Someone who never saw the brief</h2><dl class="kv">` + [["what_is_it_for", "Thought it was for"], ["what_happened", "Saw"], ["one_thing_remembered", "Remembered"], ["scroll_away_at", "Would scroll at"]]
     .filter(([k]) => cold[k]).map(([k, l]) => `<dt>${l}</dt><dd>${esc(cold[k])}</dd>`).join("") + `</dl>`;
@@ -514,50 +634,85 @@ function briefHtml(st) {
   return h;
 }
 
-// ---------- timeline ----------
-function span() { return Math.max(ui.st.deadline_s || 0, elapsedNow(), 60) * 1.04; }
+// ---------- run timeline: time of day across the run, one row per agent, coloured by what it was doing ----------
+const KIND = { idea: "Writing the idea", look: "Reading", think: "Thinking", code: "Coding", render: "Rendering", judge: "Judging",
+  gen: "Generating media", wait: "Waiting", check: "Checking its rubrics", notes: "Writing notes", harness: "Sakana between steps" };
+const clockAt = (t, secs) => new Date((ui.st.t0 + t) * 1000).toLocaleTimeString([], secs ? { hour: "2-digit", minute: "2-digit", second: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
+const segName = (s) => (KIND[s.kind] || nice(s.kind)) + (s.v && ["code", "render", "judge"].includes(s.kind) ? " v" + s.v : "");
+function span() { return Math.max(ui.st.deadline_s || 0, elapsedNow(), 60) * 1.03; }
+function segEnd(s) { return s.open && ui.st.status === "running" ? Math.max(s.end, elapsedNow()) : s.end; }
+function doingNow(w) {
+  const st = ui.st;
+  if (w.finished) return { text: w.best != null ? "Done" : "Done, no cut", on: false };
+  if (st.status !== "running") return { text: "Stopped", on: false };
+  const s = (w.lane || [])[w.lane.length - 1];
+  return s ? { text: `${segName(s)} for ${mmss(elapsedNow() - s.start)}`, on: true } : { text: "Starting", on: true };
+}
+function cutForSeg(w, s) {
+  if (s.cut) return s.cut;
+  if (!s.v || !s.title) return null;
+  const c = ui.st.cuts.find((x) => x.worker === w.index && x.n === s.v && x.idea_title === s.title);
+  return c ? c.id : null;
+}
 function renderTimeline() {
-  const st = ui.st, total = span(), now = elapsedNow(), pct = (t) => (Math.max(0, t) / total) * 100, running = st.status === "running";
-  const step = total > 1500 ? 300 : total > 600 ? 120 : 60;
+  const st = ui.st, total = span(), now = elapsedNow(), running = st.status === "running";
+  const pct = (t) => (Math.max(0, Math.min(t, total)) / total) * 100;
+  const boardW = Math.max(200, ($("timeline").clientWidth || 1200) - 200), px = (d) => (d / total) * boardW;
+  const stepMin = [1, 2, 5, 10, 15, 30].find((m) => total / (m * 60) <= 14) || 60;
+  const firstT = Math.ceil(st.t0 / (stepMin * 60)) * stepMin * 60 - st.t0;
   let ticks = "", grid = "";
-  for (let t = 0; t < total; t += step) { ticks += `<span class="tick" style="left:${pct(t)}%">${mmss(t)}</span>`; grid += `<i class="grid" style="left:${pct(t)}%"></i>`; }
-  const dl = st.deadline_s ? `<div class="vline deadline ${pct(st.deadline_s) > 85 ? "flip" : ""}" style="left:${pct(st.deadline_s)}%"><span>Deadline ${mmss(st.deadline_s)}</span></div>` : "";
-  const STAGE = { research: "Research", task: "Task", investigate: "Agents working", collect: "Pick the final cut" };
-  let h = `<div class="tl"><div class="lab ruler">Minutes into the run</div><div class="track ruler">${ticks}</div>`;
-  if (st.stages.length) h += `<div class="lab"><b>Pipeline</b></div><div class="track">${grid}` + st.stages.filter((s) => s.end == null || s.end - s.start > 0.5).map((s) => { const e = s.end ?? now; return `<div class="clip stage ${s.end == null && running ? "open" : ""}" style="left:${pct(s.start)}%;width:${pct(e - s.start)}%" title="${STAGE[s.name] || s.name}: ${mmss(e - s.start)}">${STAGE[s.name] || esc(s.name)}</div>`; }).join("") + dl + `</div>`;
-  for (const w of st.workers) {
-    const mine = st.cuts.filter((c) => c.worker === w.index);
-    let clips = "";
-    for (const c of w.clips) {
-      const end = c.end ?? (running ? now : c.start), open = c.end == null && running;
-      if (c.kind === "idea") { clips += `<button class="clip idea ${open ? "open" : ""}" data-node="worker:${w.index}" style="left:${pct(c.start)}%;width:${pct(end - c.start)}%" title="Writing the idea: ${mmss(end - c.start)}">${esc(c.title || "Writing an idea")}</button>`; continue; }
-      let cursor = c.start;
-      for (const v of mine.filter((v) => v.idea === c.idea_dir).sort((a, b) => a.n - b.n)) {
-        const vEnd = v.eval_end ?? end, live = v.eval_end == null && open;
-        const tail = v.eval_start != null ? Math.min(100, ((vEnd - Math.max(cursor, v.eval_start)) / Math.max(1, vEnd - cursor)) * 100) : 0;
-        clips += `<button class="clip ver ${v.id === st.winner ? "best" : ""} ${v.id === ui.cut ? "sel" : ""} ${v.phase === "judged" && !v.correct ? "fail" : ""} ${live ? "open" : ""}" data-cut="${esc(v.id)}" style="left:${pct(cursor)}%;width:${pct(vEnd - cursor)}%" title="Version ${v.n}: ${mmss((v.eval_start ?? vEnd) - cursor)} writing${v.eval_start != null ? `, then ${mmss(vEnd - v.eval_start)} rendering and judging (hatched)` : ""}"><span>v${v.n}${v.phase !== "judged" ? " " + esc(v.phase) : ""}</span>${tail ? `<i class="tail" style="width:${tail}%"></i>` : ""}<span class="sc">${v.phase === "judged" ? (v.correct ? score(v.score) : "fail") : ""}</span></button>`;
-        cursor = vEnd;
-      }
-      if (end - cursor > 1) clips += `<button class="clip wrap ${open ? "open" : ""}" data-node="worker:${w.index}" style="left:${pct(cursor)}%;width:${pct(end - cursor)}%" title="${cursor > c.start ? "Checking its work and writing notes" : "Building"}: ${mmss(end - cursor)}">${cursor > c.start ? "Wrap-up" : "Building"}</button>`;
-    }
-    h += `<div class="lab"><b>Agent ${w.index}</b> <span class="${w.finished ? "dim" : "on"}">${esc(w.finished ? (w.best != null ? "best " + score(w.best) : "done") : w.state)}</span></div><div class="track">${grid}${clips}${dl}</div>`;
+  for (let t = firstT; t < total; t += stepMin * 60) {
+    if (px(t) > 70) ticks += `<span class="tick" style="left:${pct(t)}%">${clockAt(t)}</span>`;
+    grid += `<i class="grid" style="left:${pct(t)}%"></i>`;
   }
-  put($("timeline"), h + `</div>`);
+  const marks = `<span class="mark start">Started ${clockAt(0)}</span>` +
+    (st.deadline_s ? `<span class="mark dl" style="left:${pct(st.deadline_s)}%">Deadline ${clockAt(st.deadline_s)}</span>` : "") +
+    (running ? `<span class="mark now ${pct(now) > 88 ? "flip" : ""}" id="nowmark" style="left:${pct(now)}%">Now ${clockAt(now)}</span>` : "");
+  const label = (s, w) => { const name = segName(s); return px(segEnd(s) - s.start) >= name.length * 6.2 + 12 ? esc(name) : ""; };
+  const tip = (s) => `${segName(s)}${s.title && s.kind !== "harness" ? ", " + s.title : ""}. ${clockAt(s.start, true)} to ${clockAt(segEnd(s), true)}, ${mmss(segEnd(s) - s.start)}`;
+  const STAGE = { research: "Research", task: "Task setup", investigate: "Agents working", collect: "Picking the final cut" };
+  const cur = cutById(ui.cut);
+  let labs = `<div class="lab ruler">Time of day</div>`, rows = "";
+  if (st.stages.length) {
+    labs += `<div class="lab pipe"><b>Pipeline</b></div>`;
+    rows += `<div class="row pipe">${grid}<div class="band">` + st.stages.filter((s) => s.end == null || s.end - s.start > 0.5).map((s) => {
+      const e = s.end ?? now, nm = STAGE[s.name] || nice(s.name);
+      return `<div class="seg k-stage ${s.end == null && running ? "open" : ""}" style="left:${pct(s.start)}%;width:${pct(e) - pct(s.start)}%" title="${esc(nm)}. ${clockAt(s.start, true)} to ${clockAt(e, true)}, ${mmss(e - s.start)}">${px(e - s.start) > nm.length * 6.2 + 12 ? esc(nm) : ""}</div>`;
+    }).join("") + `</div></div>`;
+  }
+  for (const w of st.workers) {
+    const d = doingNow(w), lane = w.lane || [];
+    labs += `<div class="lab agent ${cur && cur.worker === w.index ? "sel" : ""}" data-node="worker:${w.index}"><b>Agent ${w.index}</b>${w.best != null ? `<span class="best">best ${score(w.best)}</span>` : ""}<small class="${d.on ? "on" : ""}">${esc(d.text)}</small></div>`;
+    // ideas: the title spans from when the agent started writing it until the next idea
+    const ideaSegs = lane.filter((s) => s.kind === "idea");
+    const laneEnd = lane.length ? segEnd(lane[lane.length - 1]) : 0;
+    let ideas = ideaSegs.map((s, i) => {
+      const e = i + 1 < ideaSegs.length ? ideaSegs[i + 1].start : laneEnd;
+      return `<span class="ispan" style="left:${pct(s.start)}%;width:${pct(e) - pct(s.start)}%" title="${esc(s.title || "")}">${esc(s.title || "Writing an idea")}</span>`;
+    }).join("");
+    ideas += st.cuts.filter((c) => c.worker === w.index && c.eval_end != null).map((c) =>
+      `<button class="chip ${c.correct ? (c.id === st.winner ? "best" : "") : "fail"} ${c.id === ui.cut ? "sel" : ""}" data-cut="${esc(c.id)}" style="left:${pct(c.eval_end)}%" title="${esc(c.idea_title)}, version ${c.n}: ${c.correct ? score(c.score) + " out of 10" : "failed the checks"}, judged at ${clockAt(c.eval_end, true)}">v${c.n} ${c.correct ? score(c.score) : "fail"}</button>`).join("");
+    const band = lane.map((s) => {
+      const e = segEnd(s), cut = cutForSeg(w, s);
+      const target = cut ? `data-cut="${esc(cut)}"` : `data-node="worker:${w.index}"`;
+      return `<button class="seg k-${s.kind} ${s.open && running && !w.finished ? "open" : ""} ${cut && cut === ui.cut ? "sel" : ""}" ${target} style="left:${pct(s.start)}%;width:${Math.max(0.05, pct(e) - pct(s.start))}%" title="${esc(tip(s))}">${label(s, w)}</button>`;
+    }).join("");
+    rows += `<div class="row agent">${grid}<div class="ideas">${ideas}</div><div class="band">${band}</div></div>`;
+  }
+  const lines = (st.deadline_s ? `<i class="line dl" style="left:${pct(st.deadline_s)}%"></i>` : "") + (running ? `<i class="line now" id="nowline" style="left:${pct(now)}%"></i>` : "");
+  put($("timeline"), `<div class="tl"><div class="labs">${labs}</div><div class="board"><div class="ruler">${ticks}${marks}</div>${rows}${lines}</div></div>`);
   renderTlSum();
-  moveNow();
 }
 function renderTlSum() {
   const st = ui.st; if (!st) return;
-  put($("tlsum"), st.workers.map((w) => `<b>Agent ${w.index}</b> <span class="${w.finished ? "" : "on"}">${esc(w.finished ? (w.best != null ? "best " + score(w.best) : "done") : w.state)}</span>`).join(", "));
+  put($("tlsum"), st.workers.map((w) => { const d = doingNow(w); return `<b>Agent ${w.index}</b> <span class="${d.on ? "on" : ""}">${esc(d.text.charAt(0).toLowerCase() + d.text.slice(1))}</span>`; }).join(", "));
 }
-function moveNow() {
-  document.querySelectorAll("#timeline .vline.now").forEach((n) => n.remove());
-  if (!ui.st || ui.st.status !== "running") return;
-  const left = (elapsedNow() / span()) * 100;
-  document.querySelectorAll("#timeline .track:not(.ruler)").forEach((t, i) => {
-    const d = document.createElement("div"); d.className = "vline now" + (left > 85 ? " flip" : ""); d.style.left = left + "%";
-    if (i === 0) d.innerHTML = `<span>Now</span>`; t.appendChild(d);
-  });
+function moveNow() {  // between polls, slide the now line and its label
+  const st = ui.st; if (!st || st.status !== "running") return;
+  const total = span(), p = (Math.min(elapsedNow(), total) / total) * 100;
+  const line = $("nowline"), mark = $("nowmark");
+  if (line) line.style.left = p + "%";
+  if (mark) { mark.style.left = p + "%"; const t = "Now " + clockAt(elapsedNow()); if (mark.textContent !== t) mark.textContent = t; }
 }
 
 // ---------- wiring ----------
@@ -571,13 +726,15 @@ function selectNode(id) {
   ui.compare = false; render();
 }
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-run],[data-tab],[data-cut],[data-node],#pp,#snd,#cmp,#strip");
+  const t = e.target.closest("[data-run],[data-tab],[data-cut],[data-node],[data-seek],[data-zoom],#pp,#snd,#cmp,#vt");
   if (!t) return;
   if (t.dataset.tab) { ui.tab = t.dataset.tab; return renderTabs(); }
   if (t.id === "pp") { const v = primary(); if (v) { const play = v.paused; document.querySelectorAll("#player video").forEach((x) => (play ? x.play().catch(() => {}) : x.pause())); } return; }
   if (t.id === "snd") { ui.sound = !ui.sound; return renderPlayer(); }
   if (t.id === "cmp") { ui.compare = !ui.compare; return renderPlayer(); }
-  if (t.id === "strip") { const r = t.getBoundingClientRect(), f = (e.clientX - r.left) / r.width; document.querySelectorAll("#player video").forEach((x) => { if (x.duration) x.currentTime = f * x.duration; }); return; }
+  if (t.dataset.zoom) { const b = $("treebox"); if (t.dataset.zoom === "fit") fitView(); else zoomAt(t.dataset.zoom === "in" ? 1.25 : 0.8, b.clientWidth / 2, b.clientHeight / 2); return; }
+  if (t.dataset.seek) { const s = Number(t.dataset.seek); document.querySelectorAll("#player video").forEach((x) => { x.currentTime = s; }); return; }
+  if (t.id === "vt") { const r = t.getBoundingClientRect(), f = (e.clientX - r.left) / r.width; document.querySelectorAll("#player video").forEach((x) => { if (x.duration) x.currentTime = f * x.duration; }); return; }
   if (t.dataset.cut) return selectCut(t.dataset.cut);
   if (t.dataset.node) return selectNode(t.dataset.node);
 });
@@ -592,11 +749,12 @@ document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === " " && ui.st && $("pp")) { e.preventDefault(); $("pp").click(); }
   if (e.key === "t" || e.key === "T") setFolded(!$("tlwrap").classList.contains("folded"));
+  if (e.key === "f" || e.key === "F") fitView();
 });
 $("runs").addEventListener("change", (e) => { pick(e.target.value); renderRuns(); });
 $("tltoggle").addEventListener("click", () => setFolded(!$("tlwrap").classList.contains("folded")));
 setFolded(store.get("lb.timelineFolded") === "1");
-window.addEventListener("resize", () => { last.tree = null; ui.st && renderTree(); });
+window.addEventListener("resize", () => { last.tree = null; last.timeline = null; if (ui.st) { renderTree(); renderTimeline(); } });
 window.addEventListener("hashchange", () => { const id = decodeURIComponent(location.hash.slice(1)); if (id && id !== ui.run) { pick(id); renderRuns(); } });
 const wanted = decodeURIComponent(location.hash.slice(1));
 if (wanted) { ui.run = wanted; pollRun(); }
