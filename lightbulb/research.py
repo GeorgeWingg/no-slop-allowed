@@ -34,6 +34,7 @@ import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from .llm import CLAUDE_BIN, extract_json
@@ -190,9 +191,31 @@ def image_urls(dom: str, base: str) -> list[dict]:
     return list(by_stem.values())[:48]
 
 
+def _chrome_image(url: str, out_dir: Path, i: int) -> bytes:
+    """Sites behind bot walls (Akamai) refuse plain downloads but serve a browser: let headless Chrome draw it, crop it out."""
+    page = out_dir / f".img{i:02d}.html"
+    shot = out_dir / f".img{i:02d}.png"
+    page.write_text(f'<body style="margin:0;background:#ff00ff"><img src="{html.escape(url)}" style="display:block;max-width:1600px;max-height:1600px"></body>')
+    _chrome(["--window-size=1600,1600", "--virtual-time-budget=6000", f"--screenshot={shot}", page.as_uri()], 30)
+    page.unlink(missing_ok=True)
+    im = Image.open(shot).convert("RGB")
+    shot.unlink(missing_ok=True)
+    arr = np.asarray(im).astype(int)
+    keep = ~((arr[..., 0] > 245) & (arr[..., 1] < 10) & (arr[..., 2] > 245))
+    ys, xs = np.nonzero(keep)
+    if len(xs) == 0:
+        raise ValueError("nothing drawn")
+    buf = io.BytesIO()
+    im.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)).save(buf, "PNG")
+    return buf.getvalue()
+
+
 def _fetch_image(item: dict, out_dir: Path, i: int) -> dict | None:
     try:
-        data = _get(item["url"], 12)
+        try:
+            data = _get(item["url"], 12)
+        except Exception:
+            data = _chrome_image(item["url"], out_dir, i)
         if item["url"].split("?")[0].lower().endswith(".svg") or data[:200].lstrip().startswith((b"<svg", b"<?xml")):
             return None  # logos as SVG are rasterised separately
         im = Image.open(io.BytesIO(data))
