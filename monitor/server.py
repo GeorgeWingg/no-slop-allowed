@@ -16,6 +16,7 @@ import json
 import mimetypes
 import os
 import re
+import sys
 import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -505,6 +506,8 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as exc:  # the monitor must never take the page down
+            import traceback
+            print(f"500 on {self.path}\n{traceback.format_exc()}", file=sys.stderr, flush=True)
             try:
                 self.send_json({"error": f"{type(exc).__name__}: {exc}"}, 500)
             except Exception:

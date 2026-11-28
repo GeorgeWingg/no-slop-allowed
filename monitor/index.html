@@ -34,7 +34,15 @@ a { color: inherit; }
 /* ---------- top bar ---------- */
 header { display: flex; align-items: center; gap: 20px; padding: 10px 18px; border-bottom: 1px solid var(--rule); }
 .mark { font-weight: 600; font-size: 16px; white-space: nowrap; }
-.runs { display: flex; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; }
+.runs { flex: 1; min-width: 0; }
+.runpick { display: inline-flex; align-items: center; gap: 8px; position: relative; color: var(--soft); }
+.runpick select { appearance: none; -webkit-appearance: none; font: inherit; color: var(--ink); background: transparent; border: 0;
+  padding: 4px 18px 4px 0; cursor: pointer; max-width: 46ch; text-overflow: ellipsis; }
+.runpick::after { content: ""; position: absolute; right: 4px; top: 50%; width: 6px; height: 6px; margin-top: -5px;
+  border-right: 1.5px solid var(--soft); border-bottom: 1.5px solid var(--soft); transform: rotate(45deg); pointer-events: none; }
+.runpick select:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
+.runpick .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--rule); }
+.runpick .dot.live { background: var(--bulb); }
 .run { padding: 5px 10px; border-radius: 4px; white-space: nowrap; color: var(--soft); display: flex; gap: 8px; align-items: baseline; }
 .run[aria-current="true"] { background: var(--ink); color: var(--paper); }
 .run .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--rule); align-self: center; }
@@ -48,17 +56,12 @@ header { display: flex; align-items: center; gap: 20px; padding: 10px 18px; bord
 
 /* ---------- main: tree + inspector ---------- */
 main { display: grid; grid-template-columns: minmax(0, 1fr) 480px; min-height: 0; }
-#treebox { overflow: auto; position: relative; min-height: 0; }
+#treebox { overflow: auto; position: relative; min-height: 0; padding-top: 18px; }
 #tree { position: relative; transform-origin: 0 0; margin: 0 auto; }
 #tree svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 #tree svg path { fill: none; stroke: #9AA29E; stroke-width: 1.5; }
 #tree svg path.best { stroke: var(--ink); stroke-width: 2.5; }
 #tree svg path.ghost { stroke-dasharray: 4 4; }
-.legend { position: sticky; left: 0; top: 0; z-index: 4; display: flex; gap: 16px; padding: 10px 18px; font-size: 12px; color: var(--soft);
-  background: linear-gradient(var(--table) 70%, transparent); }
-.legend i { display: inline-block; width: 22px; height: 0; border-top: 1.5px solid #9AA29E; vertical-align: middle; margin-right: 6px; }
-.legend i.best { border-top: 2.5px solid var(--ink); }
-.legend i.ghost { border-top-style: dashed; }
 
 .node { position: absolute; background: var(--paper); border-radius: 6px; border: 1px solid var(--rule); padding: 8px 10px; overflow: hidden; }
 .node.sel { box-shadow: 0 0 0 2px var(--ink); }
@@ -201,12 +204,11 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
 <body>
 <header>
   <div class="mark">Lightbulb Labs</div>
-  <nav class="runs" id="runs" aria-label="Runs"></nav>
+  <div class="runs"><label class="runpick"><span class="dot" id="rundot"></span><select id="runs" aria-label="Run"></select></label></div>
   <div class="clock" id="clock"></div>
 </header>
 <main>
   <section id="treebox" aria-label="Idea tree">
-    <div class="legend"><span><i></i>Built on</span><span><i class="best"></i>Became the agent's best, so the next idea builds on it</span><span><i class="ghost"></i>Being written now</span></div>
     <div id="tree"></div>
   </section>
   <section id="insp" aria-label="Inspector">
@@ -279,10 +281,14 @@ function elapsedNow() { const st = ui.st; if (!st) return 0; return st.status ==
 // ---------- header ----------
 const shortName = (s) => String(s).replace(/^Teenage Engineering\s+/i, "").slice(0, 28);
 function renderRuns() {
-  put($("runs"), ui.runs.slice(0, 8).map((r) => {
+  const sel = $("runs");
+  const html = ui.runs.slice(0, 20).map((r) => {
     const when = new Date(r.started * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    return `<button class="run ${r.running ? "live" : ""}" aria-current="${r.id === ui.run}" data-run="${esc(r.id)}" title="Started ${when}"><i class="dot"></i>${esc(shortName(r.product))} <span class="num">${when}</span></button>`;
-  }).join(""));
+    return `<option value="${esc(r.id)}" ${r.id === ui.run ? "selected" : ""}>${esc(shortName(r.product))}, started ${when}${r.running ? ", running" : ""}</option>`;
+  }).join("");
+  if (last.runs !== html && document.activeElement !== sel) { last.runs = html; sel.innerHTML = html; }
+  const cur = ui.runs.find((r) => r.id === ui.run);
+  $("rundot").className = "dot" + (cur && cur.running ? " live" : "");
 }
 function renderClock() {
   const st = ui.st; if (!st) return;
@@ -361,7 +367,7 @@ function renderTree() {
       const winner = vers.some((v) => v.id === st.winner);
       const l = active && w.live.length ? w.live[w.live.length - 1] : null;
       let thumbs = vers.map((v) => {
-        if (v.phase !== "judged") return `<span class="ver pending on">v${v.n} ${esc(v.phase)}</span>`;
+        if (v.phase !== "judged") return active ? `<span class="ver pending on">v${v.n} ${esc(v.phase)}</span>` : `<span class="ver pending">v${v.n} never rendered</span>`;
         const img = v.frames && v.frames.length ? `<img src="${file(v.frames[Math.min(3, v.frames.length - 1)])}" alt="" loading="lazy">` : "";
         return `<button class="ver ${v.correct ? "" : "fail"} ${v.id === ui.cut ? "sel" : ""}" data-cut="${esc(v.id)}" ${v.video ? `data-video="${esc(v.video)}"` : ""} aria-label="Version ${v.n}, ${v.correct ? score(v.score) : "failed"}">${img}<span class="lab"><span>v${v.n}</span>${v.correct ? score(v.score) : "fail"}</span></button>`;
       }).join("");
@@ -567,7 +573,6 @@ function selectNode(id) {
 document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-run],[data-tab],[data-cut],[data-node],#pp,#snd,#cmp,#strip");
   if (!t) return;
-  if (t.dataset.run) return pick(t.dataset.run);
   if (t.dataset.tab) { ui.tab = t.dataset.tab; return renderTabs(); }
   if (t.id === "pp") { const v = primary(); if (v) { const play = v.paused; document.querySelectorAll("#player video").forEach((x) => (play ? x.play().catch(() => {}) : x.pause())); } return; }
   if (t.id === "snd") { ui.sound = !ui.sound; return renderPlayer(); }
@@ -588,6 +593,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === " " && ui.st && $("pp")) { e.preventDefault(); $("pp").click(); }
   if (e.key === "t" || e.key === "T") setFolded(!$("tlwrap").classList.contains("folded"));
 });
+$("runs").addEventListener("change", (e) => { pick(e.target.value); renderRuns(); });
 $("tltoggle").addEventListener("click", () => setFolded(!$("tlwrap").classList.contains("folded")));
 setFolded(store.get("lb.timelineFolded") === "1");
 window.addEventListener("resize", () => { last.tree = null; ui.st && renderTree(); });
