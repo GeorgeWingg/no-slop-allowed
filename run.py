@@ -4,7 +4,8 @@
   python3 run.py briefs/01-ep-133.md [more briefs] [--compute low|medium|high] [--minutes 15]
 
 For each brief:
-  1. research   the brief (and its URL) becomes a task: product truths, the one thing to show
+  1. research   the brief (and its URL) becomes a brand pack: product truths, the brand's style sheet,
+                real product photos, how the brand's own ads are built (outputs/<brief>/brand/)
   2. task dir   agentic-scientist/tasks/<brief>/ with task.md, evaluate.py, the baseline ad program
   3. the loop   our fork of Sakana's Agentic Scientist: parallel coding agents, each with its own
                 creative seed, rewrite the ad program, render it and read the judge's verdict
@@ -31,8 +32,13 @@ from lightbulb.task_builder import build_task_dir
 REPO = Path(__file__).resolve().parent
 FORK = REPO / "agentic-scientist"
 
+for _line in (REPO / ".env").read_text().splitlines() if (REPO / ".env").exists() else []:  # FAL_KEY, GEMINI_API_KEY
+    if "=" in _line and not _line.lstrip().startswith("#"):
+        _k, _v = _line.split("=", 1)
+        os.environ.setdefault(_k.strip().removeprefix("export ").strip(), _v.strip().strip("'\""))
+
 # workers x rounds inside the deadline. One round of a coding agent is 3 to 6 minutes.
-COMPUTE = {"low": (3, 1), "medium": (6, 2), "high": (12, 2)}
+COMPUTE = {"low": (3, 2), "medium": (6, 2), "high": (12, 2)}
 
 
 def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: str, seed: int) -> Path:
@@ -50,8 +56,10 @@ def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: 
 
     # 1. Research
     log.set_stage("research")
-    log.emit("stage_start", budget_s=90, inputs={"brief": brief["text"], "url": brief["url"]})
-    task = research(brief, log, Deadline(90))
+    log.emit("stage_start", budget_s=240, inputs={"brief": brief["text"], "url": brief["url"]})
+    task = research(brief, log, Deadline(240), pack=out_dir / "brand", repo_root=REPO)
+    print(f"[{slug}] research done in {time.monotonic() - t0:.0f}s: tiers {task['research_tiers']}, "
+          f"{len(task['assets'])} real assets", flush=True)
     log.emit("stage_end", seconds=round(time.monotonic() - t0, 1), outputs={"task": task})
 
     # 2. Task directory for the Sakana loop

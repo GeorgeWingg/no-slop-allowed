@@ -2,7 +2,8 @@
 
 Contract: solution(out_dir) renders a vertical ad and returns the path to final.mp4.
   - 1080x1920, 30 fps, 10 to 15 seconds, with an audio track.
-  - Reads the task (product, truths, must_see) from task.json next to this file.
+  - Reads the task (product, truths, must_see, style, assets) from task.json next to this file.
+  - The product on screen is a real photo from assets/ (tk.asset). It is never redrawn.
 """
 from __future__ import annotations
 
@@ -12,16 +13,26 @@ from pathlib import Path
 import toolkit as tk
 
 TASK = json.loads((Path(__file__).resolve().parent / "task.json").read_text())
+STYLE = TASK.get("style", {})
 
 SECONDS = 10.0
 BEAT = 0.5  # seconds per beat (120 BPM)
 
 
+def brand_colour(role: str, default: str) -> tuple[int, int, int]:
+    for p in STYLE.get("palette", []):
+        if role in str(p.get("role", "")).lower():
+            return tk.rgb(p["hex"])
+    return tk.rgb(default)
+
+
 def solution(out_dir: str) -> str:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    product = TASK["product"]
-    line = TASK["must_see"]
+    wordmark = TASK.get("logo", {}).get("wordmark") or TASK["product"]
+    back = brand_colour("background", "#111111")
+    ink = (20, 20, 20) if sum(back) > 380 else (245, 245, 245)
+    face = STYLE.get("type", {}).get("closest_available", "helvetica_neue")
 
     # Sound first: a click on every beat, a low tone on every fourth.
     track = tk.silence(SECONDS)
@@ -31,32 +42,20 @@ def solution(out_dir: str) -> str:
             tk.place(track, tk.tone(55, 0.4, level=0.5, decay=0.15), i * BEAT)
     wav = tk.save_wav(track, out / "audio.wav")
 
-    name_font = tk.fit_font(product.upper(), "din", tk.W - 160)
-    line_font = tk.font("helvetica", 54)
+    products = [a for a in TASK.get("assets", []) if a.get("kind") == "product"] or TASK.get("assets", [])
+    hero = tk.cutout(tk.asset(products[0]["file"])) if products else None
+    mark_font = tk.fit_font(wordmark, face, int(tk.W * 0.5), start=64)
 
     def frames():
         for n in range(int(SECONDS * tk.FPS)):
             t = n / tk.FPS
-            pulse = 1 - min(1.0, (t % BEAT) / 0.12)          # flash on each beat
-            img = tk.canvas((int(18 + 30 * pulse),) * 3)
-            tk.text(img, product.upper(), (tk.W / 2, tk.H * 0.42), name_font)
-            if t > 4.0:                                       # the line arrives on beat 8
-                words = line.split()
-                shown = " ".join(words[: 1 + int((t - 4.0) / (BEAT / 2))])
-                for k, row in enumerate(_wrap(shown, line_font, tk.W - 200)):
-                    tk.text(img, row, (tk.W / 2, tk.H * 0.56 + k * 70), line_font, fill=(230, 230, 230))
+            img = tk.canvas(back)
+            if hero is not None:                               # the real product, a slow push-in
+                tk.put(img, hero, (tk.W / 2, tk.H * 0.46), width=tk.W * (0.70 + 0.10 * tk.ease(t / SECONDS)))
+            else:
+                tk.text(img, TASK["product"], (tk.W / 2, tk.H * 0.46), tk.fit_font(TASK["product"], face, tk.W - 200), fill=ink)
+            if t > SECONDS - 3:
+                tk.text(img, wordmark, (tk.W / 2, tk.H * 0.90), mark_font, fill=ink)
             yield img
 
     return tk.write_video(frames(), wav, out / "final.mp4")
-
-
-def _wrap(s: str, f, max_width: int) -> list[str]:
-    rows, row = [], ""
-    for word in s.split():
-        trial = f"{row} {word}".strip()
-        if f.getlength(trial) <= max_width:
-            row = trial
-        else:
-            rows.append(row)
-            row = word
-    return rows + [row] if row else rows

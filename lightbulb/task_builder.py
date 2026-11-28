@@ -2,7 +2,8 @@
 
   tasks/<slug>/task.md              what the agents read: goal, product truths, rules, a seed per worker
   tasks/<slug>/evaluate.py          gates + judge, with the task baked in
-  tasks/<slug>/program_0/src/       the baseline ad program, the toolkit, task.json
+  tasks/<slug>/program_0/src/       the baseline ad program, the toolkit, task.json,
+                                    assets/ (real product photos) and brand/ (reference sheet, brand.md)
 """
 from __future__ import annotations
 
@@ -21,14 +22,18 @@ TASK_MD = """# Goal
 - Make ONE ad that realises ONE idea. Do not make variants, grids or comparisons.
 - Rendering must finish in under 4 minutes. Evaluations take about a minute; set a bash timeout of at least 600000 ms when calling `evaluate.py`.
 
-## The product
-- Category: {category}
-- Who stops scrolling for it: {audience}
-- How the brand looks and talks: {tone}
+## The brand (researched before you started; this is the standard you are held to)
+The ad has to look and sound like **this brand made it**. Before you write a line, Read the reference sheet: `{reference}`
+(the brand's own page and its own product photos). The judge compares every frame of your cut against that sheet, and
+`brand_fit` is the heaviest criterion.
+
+- **The product on screen is always a real photo** from `program_0/src/assets/` (`tk.asset(name)`, `tk.cutout`, `tk.put`, `tk.fill`). Never redraw the product, its screen or its labels in code. Animate the real photos: push in, pan across a macro, cut between them on the beat, light a screen by cutting from the off photo to the lit one.
+- Use the brand's exact colours and the type rules below. Nothing outside the palette.
+- Follow how the brand's own ads are built. Break one of its rules only on purpose, and say which in your idea.
+- Category: {category}. Who stops scrolling for it: {audience}.
 - The one thing the viewer must come away with: **{must_see}**
 
-## Product truths (true, specific, showable)
-{truths}
+{brand_md}
 
 ## Must avoid
 {avoid}
@@ -37,14 +42,15 @@ TASK_MD = """# Goal
 - The first second is a hook: something that stops a thumb. Decide exactly what it is.
 - One idea only. If it needs explaining, it is the wrong idea.
 - Sound carries half of it. Build the sound first and cut the picture to it.
-- Text, logos and product interfaces are drawn in code, exactly. Never ask an image or video model for text.
+- Text and the wordmark are drawn in code, exactly, in the brand's type. Never ask an image or video model for text.
 - Use fal (`toolkit.fal_still`, `toolkit.fal_animate`) for pictures of the real world when `toolkit.fal_available()` is true: art-direct one clear still, then animate it with one simple motion. When it is false, draw everything in code and make that a strength.
 - These mark an ad as slop and lose points: {cliches}
 
 ## House taste (the judge enforces this)
 - **Scenes over information.** Show the thing happening. Captions that explain what the picture should have shown are a failure. Aim for under 10 words on screen before the end card.
-- **Texture over text, and a committed medium.** Pick one look and go all the way: flat graphic, dither, ink, riso, technical diagram, a real interface. Never fake photoreal objects with gradients and soft shading; that reads as cheap CGI.
-- **Do not draw hands, fingers, faces or people in code.** If the idea needs a person or a real object, use fal for it, or change the idea.
+- **Texture over text, and one committed look: the brand's own.** Real photos of the product on the brand's grounds, in the brand's colours. Never fake photoreal objects with gradients and soft shading; that reads as cheap CGI.
+- **Do not draw hands, fingers, faces, people or props in code.** If the idea needs a person or a real object that is not in `assets/`, use fal for it, or change the idea.
+- **Look at your own cut.** After every evaluation, Read `contact_sheet.jpg` in the results directory next to the reference sheet and ask whether the brand would have published each frame. Fix what would not pass before you evaluate again.
 - **Real interaction.** When something is pressed, hit or recorded, the picture and the sound must change together on the same frame.
 - **Pace: either one held shot, or a burst of cuts faster than one a second.** Nothing in between.
 - **Deadpan beats salesy.** No slogans in threes, no feature lists on the end card: product name and at most one short line.
@@ -60,6 +66,7 @@ Several agents are working on this brief separately, and they must not all make 
 - `gates_pass`: `correct.json` reports `correct: true`.
 - `cold_viewer_got_it`: in `metrics.json`, the cold viewer's `what_is_it_for` names the product or says what it does.
 - `seed_respected`: the ad is built on this worker's seed (its product truth, format and constraint).
+- `brand_fit`: in `metrics.json` the judge's `brand_fit` score is 2 or 3, and the product on screen is a real photo from `assets/`, not drawn in code.
 - `evidence`: every evaluated candidate produces `metrics.json`, `correct.json` and rubric evidence.
 """
 
@@ -82,10 +89,28 @@ def build_task_dir(task: dict, slug: str, workers: int, seed: int, fork_root: Pa
     for name in ("capture.py", "__init__.py"):
         shutil.copyfile(fork_root / "examples" / "circpack" / name, task_dir / name)
 
+    # The brand pack travels inside program_0/src, so every copy of the program carries the real assets.
+    src = task_dir / "program_0" / "src"
+    pack = Path(task.get("brand_pack") or "")
+    brand_dir = (src / "brand").resolve()
+    brand_dir.mkdir(exist_ok=True)
+    brand_md = ""
+    if task.get("brand_pack") and pack.is_dir():
+        if (pack / "assets").is_dir():
+            shutil.copytree(pack / "assets", src / "assets", dirs_exist_ok=True)
+        for name in ("reference.jpg", "brand.md"):
+            if (pack / name).exists():
+                shutil.copyfile(pack / name, brand_dir / name)
+        if (pack / "brand.md").exists():
+            brand_md = "\n".join("#" + line if line.startswith("#") else line   # nest its headings under ours
+                                 for line in (pack / "brand.md").read_text().splitlines()[1:])
+    (src / "assets").mkdir(exist_ok=True)
+    reference = brand_dir / "reference.jpg"
+
     task_json = json.dumps(task, indent=2, ensure_ascii=False)
-    (task_dir / "program_0" / "src" / "task.json").write_text(task_json)
+    (src / "task.json").write_text(task_json)
     evaluator = (task_dir / "evaluate.py").read_text().replace("__TASK_JSON__", task_json.replace("'''", "'"))
-    (task_dir / "evaluate.py").write_text(evaluator)
+    (task_dir / "evaluate.py").write_text(evaluator.replace("__BRAND_DIR__", str(brand_dir)))
 
     seeds = make_seeds(task, workers, load_formats(repo_root), random.Random(seed))
     seed_lines = "\n".join(
@@ -93,9 +118,8 @@ def build_task_dir(task: dict, slug: str, workers: int, seed: int, fork_root: Pa
         f"| constraint: {s['constraint']}" for s in seeds)
     (task_dir / "task.md").write_text(TASK_MD.format(
         product=task.get("product", slug), category=task.get("category", ""), audience=task.get("audience", ""),
-        tone=task.get("tone", ""), must_see=task.get("must_see", ""),
-        truths="\n".join(f"- {t['truth']} (shown as: {t.get('showable_as', '')}; source: {t.get('source', 'brief')})"
-                         for t in task.get("truths", [])),
+        must_see=task.get("must_see", ""), brand_md=brand_md.strip() or "No brand pack was built; work from the brief.",
+        reference=reference if reference.exists() else "(no reference sheet was built)",
         avoid="\n".join(f"- {a}" for a in task.get("avoid", [])) or "- nothing specific",
         cliches="; ".join(CLICHES), seeds=seed_lines))
     return task_dir, seeds

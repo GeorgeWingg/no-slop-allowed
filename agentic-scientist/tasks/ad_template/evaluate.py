@@ -33,6 +33,8 @@ from capture import OutputCapture
 
 # Filled in per brief by run.py. The evaluator keeps its own copy so a program cannot change the target.
 TASK = json.loads(r'''__TASK_JSON__''')
+BRAND_DIR = Path(r"__BRAND_DIR__")  # the brand pack from research: reference.jpg is the brand's own page and product photos
+REFERENCE = BRAND_DIR / "reference.jpg"
 
 PROGRAM_TIMEOUT_SECONDS = 6 * 60
 JUDGE_MODEL = os.environ.get("LIGHTBULB_JUDGE_MODEL", "sonnet")
@@ -48,7 +50,12 @@ CRITERIA = {
     "look": "One committed visual medium, carried through. Fake photoreal objects built from gradients and soft "
             "shading, drawn hands or faces, glossy generated-image sheen = 0.",
     "not_generic": "Would this be mistaken for a template or a typical AI-made ad? 3 = clearly not.",
+    "brand_fit": "Put the ad's frames next to the brand reference sheet (the brand's own page and its own product photos). "
+                 "Same colours, same feel of type, same kind of composition and restraint? Is the product on screen the real "
+                 "photographed product, undistorted? Would a fan of this brand believe the brand made it? A product redrawn "
+                 "in code, colours the brand does not use, or anything on the brand's never list = 0.",
 }
+WEIGHT = {"brand_fit": 3, "look": 2}  # everything else counts once
 
 COLD_SYSTEM = ("You are a person scrolling a phone feed who just saw a short vertical ad. You get a sheet of frames "
                "from it in time order with timestamps, and a summary of its sound. You know nothing else about it. "
@@ -191,16 +198,21 @@ def contact_sheet(frames: list, path: Path) -> Path:
     return path
 
 
-def ask(system: str, prompt: str, sheet: Path) -> dict:
+def ask(system: str, prompt: str, sheet: Path, reference: Path | None = None) -> dict:
     cmd = ["claude", "-p", "--model", JUDGE_MODEL, "--tools", "Read", "--allowedTools", "Read", "--add-dir", str(sheet.parent),
            "--strict-mcp-config", "--setting-sources", "", "--system-prompt", system, "--output-format", "json",
            "--no-session-persistence", "--dangerously-skip-permissions"]
+    look_at = f"First read the image at {sheet}."
+    if reference is not None:
+        cmd += ["--add-dir", str(reference.parent)]
+        look_at = (f"First read two images. The ad's frames: {sheet}. The brand reference sheet (the brand's own page and "
+                   f"its own product photos, NOT part of the ad): {reference}.")
     env = dict(os.environ)
     if env.get("LIGHTBULB_HOME"):  # Sakana's evaluator sandbox swaps HOME; the judge CLI needs the real one
         env["HOME"] = env["LIGHTBULB_HOME"]
     last = ""
     for _ in range(2):
-        proc = subprocess.run(cmd, input=f"First read the image at {sheet}.\n\n{prompt}", capture_output=True,
+        proc = subprocess.run(cmd, input=f"{look_at}\n\n{prompt}", capture_output=True,
                               text=True, timeout=180, cwd=str(sheet.parent), env=env)
         try:
             text = json.loads(proc.stdout).get("result") or ""
@@ -221,19 +233,28 @@ def judge(sheet: Path, info: dict, audio: dict) -> dict:
                '{"what_is_it_for": "the product or brand as best you can tell", "what_happened": "one sentence", '
                '"one_thing_remembered": "the single image or moment that stays", '
                '"scroll_away_at": "the second you would scroll away, and why; or \\"stayed\\""}', sheet)
-    crit = "\n".join(f"- {k}: {v}" for k, v in CRITERIA.items())
+    reference = REFERENCE if REFERENCE.exists() else None
+    criteria = {k: v for k, v in CRITERIA.items() if k != "brand_fit" or reference}
+    crit = "\n".join(f"- {k}: {v}" for k, v in criteria.items())
+    style = TASK.get("style", {})
+    brand = (f"THE BRAND\nThe look: {style.get('one_line', '')}\n"
+             f"Its colours: {json.dumps([p.get('hex') for p in style.get('palette', [])])}\n"
+             f"It never: {json.dumps(style.get('never', []), ensure_ascii=False)}\n"
+             f"How its own ads are built: {json.dumps(TASK.get('ad_grammar', []), ensure_ascii=False)}\n\n") if style else ""
     grade = ask(GRADE_SYSTEM,
                 f"The ad is {info['duration']:.1f} seconds long. {sound}\n\n"
                 f"WHAT IT HAD TO GET ACROSS\nProduct: {TASK.get('product')}\nMust see: {TASK.get('must_see')}\n"
                 f"Product truths: {json.dumps([t.get('truth') for t in TASK.get('truths', [])], ensure_ascii=False)}\n"
-                f"Must avoid: {json.dumps(TASK.get('avoid', []), ensure_ascii=False)}\n\n"
+                f"Must avoid: {json.dumps(TASK.get('avoid', []), ensure_ascii=False)}\n\n{brand}"
                 f"WHAT A COLD VIEWER TOOK AWAY\n{json.dumps(cold, ensure_ascii=False)}\n\nCRITERIA\n{crit}\n\n"
                 'Return JSON: {"scores": {"<criterion>": 0-3, ...}, "reasons": {"<criterion>": "one sentence", ...}, '
-                '"biggest_problem": "...", "best_thing": "..."}', sheet)
-    scores = {k: max(0, min(3, int(grade.get("scores", {}).get(k, 0)))) for k in CRITERIA}
+                '"biggest_problem": "...", "best_thing": "..."}', sheet, reference)
+    scores = {k: max(0, min(3, int(grade.get("scores", {}).get(k, 0)))) for k in criteria}
+    total = sum(scores[k] * WEIGHT.get(k, 1) for k in criteria)
     return {"cold_viewer": cold, "scores": scores, "reasons": grade.get("reasons", {}),
             "biggest_problem": grade.get("biggest_problem", ""), "best_thing": grade.get("best_thing", ""),
-            "score": round(sum(scores.values()) / (3 * len(CRITERIA)) * 10, 2)}
+            "reference": str(reference) if reference else None,
+            "score": round(total / (3 * sum(WEIGHT.get(k, 1) for k in criteria)) * 10, 2)}
 
 
 # ---------- main ----------

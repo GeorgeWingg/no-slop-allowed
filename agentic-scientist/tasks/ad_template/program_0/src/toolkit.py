@@ -3,6 +3,8 @@
 Everything on screen that must be exact (text, logos, product interfaces) is drawn here in code.
 Generated stills and video come from fal and are used for pictures of the world, never for text.
 
+  Brand:    asset(name), cutout(img), put(canvas, img, center, width), fill(img, zoom, focus), rgb("#hex")
+            The product is always a real photo from assets/. Never redraw the product in code.
   Frames:   canvas(), text(), fit_font(), ease()
   Audio:    click(), tone(), noise(), place(), save_wav()         (numpy, 44.1 kHz mono)
   Video:    write_video(frames, wav_path, out_path)               (ffmpeg, 1080x1920, 30 fps)
@@ -70,6 +72,63 @@ def ease(t: float) -> float:
     """Smooth 0..1 (cubic in-out)."""
     t = min(1.0, max(0.0, t))
     return 4 * t * t * t if t < 0.5 else 1 - (-2 * t + 2) ** 3 / 2
+
+
+# ---------- brand assets: real photos of the product, from the brand's own site ----------
+
+ASSETS = Path(__file__).resolve().parent / "assets"
+
+
+def rgb(hex_colour: str) -> tuple[int, int, int]:
+    h = hex_colour.lstrip("#")
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def asset(name: str) -> Image.Image:
+    """A real brand picture from assets/ as RGBA. `name` is the file name, with or without its extension."""
+    path = ASSETS / name
+    if not path.exists():
+        path = next(iter(sorted(ASSETS.glob(f"{Path(name).stem}.*"))), path)
+    return Image.open(path).convert("RGBA")
+
+
+def cutout(img: Image.Image, tolerance: int = 22) -> Image.Image:
+    """Make a flat studio background transparent (everything connected to the corners that matches them).
+    For product photos on white or grey. Pictures that already have transparency come back unchanged."""
+    img = img.convert("RGBA")
+    if img.getextrema()[3][0] < 250:
+        return img
+    marker, flat = (255, 0, 254), img.convert("RGB")
+    w, h = flat.size
+    for xy in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+        if flat.getpixel(xy) != marker:
+            ImageDraw.floodfill(flat, xy, marker, thresh=tolerance)
+    keep = np.any(np.asarray(flat) != np.array(marker), axis=-1)
+    out = np.asarray(img).copy()
+    out[..., 3] = np.where(keep, out[..., 3], 0)
+    return Image.fromarray(out, "RGBA")
+
+
+def put(canvas_img: Image.Image, img: Image.Image, center, width: float | None = None, angle: float = 0.0) -> None:
+    """Paste a picture onto the frame, centred at `center`, scaled to `width` pixels, keeping its transparency.
+    Resizing a big picture every frame is slow: when the size does not change, resize once outside the frame loop."""
+    img = img.convert("RGBA")
+    if width and abs(width - img.width) > 0.5:
+        img = img.resize((max(1, int(width)), max(1, int(img.height * width / img.width))), Image.LANCZOS)
+    if angle:
+        img = img.rotate(angle, resample=Image.BICUBIC, expand=True)
+    canvas_img.paste(img, (int(center[0] - img.width / 2), int(center[1] - img.height / 2)), img)
+
+
+def fill(img: Image.Image, zoom: float = 1.0, focus=(0.5, 0.5)) -> Image.Image:
+    """Crop a photo to fill the 9:16 frame. zoom 1.0 fits the frame; higher pushes in on `focus` (0..1, 0..1).
+    Animate zoom and focus slowly for a push-in or a pan across a real photo."""
+    img = img.convert("RGB")
+    scale = max(W / img.width, H / img.height) * max(1.0, zoom)
+    cw, ch = W / scale, H / scale
+    x = min(max(0.0, focus[0] * img.width - cw / 2), img.width - cw)
+    y = min(max(0.0, focus[1] * img.height - ch / 2), img.height - ch)
+    return img.resize((W, H), Image.BICUBIC, box=(x, y, x + cw, y + ch))
 
 
 # ---------- audio ----------
