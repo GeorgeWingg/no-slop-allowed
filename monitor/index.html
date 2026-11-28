@@ -17,6 +17,7 @@
   --cut: #D23A1E;        /* deadline, failures */
   --idea: #B7C6CE;
   --num: "DIN Condensed", "DIN Alternate", "Avenir Next Condensed", "Helvetica Neue", sans-serif;
+  --you: #2456C7;
   --text: "Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -122,7 +123,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) var(--insp, 480px); 
 .ver.pending.on { border-color: var(--bulb); color: #6B5300; }
 
 /* inspector */
-#insp { background: var(--paper); border-left: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 0 auto minmax(0, 1fr); min-height: 0; min-width: 0; position: relative; overflow: hidden; }
+#insp { background: var(--paper); border-left: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 0 auto auto minmax(0, 1fr); min-height: 0; min-width: 0; position: relative; overflow: hidden; }
 /* drag the panel's left edge to change its width, and the edge under the video to change the video's height */
 .grip { position: absolute; z-index: 7; touch-action: none; }
 .grip::after { content: ""; position: absolute; background: var(--ink); opacity: 0; transition: opacity .12s; }
@@ -136,7 +137,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) var(--insp, 480px); 
 body.resizing { user-select: none; -webkit-user-select: none; }
 body.resizing.x * { cursor: col-resize !important; } body.resizing.y * { cursor: row-resize !important; }
 body.resizing video { pointer-events: none; }
-.player { background: var(--film); height: var(--playerh, 46vh); min-height: 160px; max-height: max(160px, calc(var(--insph, 100vh) - 290px)); display: flex; gap: 8px; justify-content: center; padding: 10px; overflow-x: auto; }
+.player { background: var(--film); height: var(--playerh, 46vh); min-height: 160px; max-height: max(160px, calc(var(--insph, 100vh) - 330px)); display: flex; gap: 8px; justify-content: center; padding: 10px; overflow-x: auto; }
 .player figure { margin: 0; height: 100%; aspect-ratio: 9 / 16; position: relative; flex: 0 0 auto; border-radius: 3px; overflow: hidden; background: #000; }
 .player video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .player figcaption { position: absolute; left: 0; right: 0; bottom: 0; color: #fff; padding: 16px 6px 5px; font: 700 18px/1 var(--num);
@@ -163,11 +164,21 @@ body.resizing video { pointer-events: none; }
 .pin { position: absolute; top: 4px; transform: translateX(-50%); width: 18px; height: 18px; border-radius: 50%; font: 700 12px/18px var(--num);
   text-align: center; color: #fff; background: #3C4240; }
 .pin.good { background: #1F6B45; } .pin.bad { background: var(--cut); } .pin.scroll { background: var(--ink); border-radius: 3px; width: auto; padding: 0 5px; font: 600 11px/18px var(--text); }
-.pin::before { content: ""; position: absolute; left: 50%; top: -6px; height: 6px; border-left: 1.5px solid currentColor; }
+.pin::before { content: ""; position: absolute; left: 50%; top: calc(-1 * var(--stem, 6px)); height: var(--stem, 6px); border-left: 1.5px solid #8A918D; }
 .pin.on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
 .vt .head { position: absolute; top: 16px; height: 54px; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; }
 .vtnote { grid-column: 1 / -1; height: 35px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 13px; line-height: 17.5px; color: #3C4240; }
 .vtnote b { font: 700 14px/1 var(--num); margin-right: 6px; }
+.vtnote.mine b, .moment.mine b { color: var(--you); }
+.pin.mine { background: var(--you); border-radius: 3px; width: auto; padding: 0 5px; font: 600 11px/18px var(--text); }
+#addnote { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--rule); }
+#addnote[hidden] { display: none; }
+#addnote input { flex: 1; min-width: 0; font: inherit; color: inherit; padding: 5px 9px; border: 1px solid #C3C8C3; border-radius: 4px; background: #fff; }
+#addnote input:focus { outline: 2px solid var(--you); outline-offset: -1px; border-color: transparent; }
+#addnote .ctl { background: var(--you); color: #fff; }
+#addnote .ctl:disabled { background: #DDE1DC; color: var(--soft); cursor: default; }
+.moment.mine { grid-template-columns: 52px 1fr auto; cursor: pointer; }
+.del { color: var(--soft); padding: 0 6px; border-radius: 4px; font-size: 13px; } .del:hover { color: var(--cut); background: #ECEEEA; }
 .vtnote.bad b { color: var(--cut); } .vtnote.good b { color: #1F6B45; }
 .moment { display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--rule); width: 100%; }
 .moment b { font: 700 17px/1.1 var(--num); } .moment.bad b { color: var(--cut); } .moment.good b { color: #1F6B45; }
@@ -310,6 +321,7 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
     <div class="player" id="player"></div>
     <div class="gripy-row"><div class="grip" id="gripy" role="separator" aria-orientation="horizontal" aria-label="Resize the video" tabindex="0" title="Drag to resize. Double-click to reset."></div></div>
     <div class="bar" id="bar"></div>
+    <form id="addnote" hidden><input id="notein" maxlength="500" autocomplete="off" aria-label="Your note on this moment of the cut"><button class="ctl" id="notebtn" disabled>Add note</button></form>
     <div class="tabsw"><div class="tabs" id="tabs" role="tablist"></div><div class="body" id="body"></div></div>
   </section>
 </main>
@@ -563,7 +575,7 @@ function zoomAt(f, cx, cy) {
   const root = document.documentElement, insp = $("insp");
   const size = {
     x: { key: "lb.inspW", prop: "--insp", cls: "x", get: () => insp.offsetWidth, lim: () => [340, Math.max(340, $("treebox").offsetWidth + insp.offsetWidth - 320)] },
-    y: { key: "lb.playerH", prop: "--playerh", cls: "y", get: () => $("player").offsetHeight, lim: () => [160, Math.max(160, insp.offsetHeight - 290)] },
+    y: { key: "lb.playerH", prop: "--playerh", cls: "y", get: () => $("player").offsetHeight, lim: () => [160, Math.max(160, insp.offsetHeight - 330)] },
   };
   const set = (a, v, save) => {
     const [lo, hi] = a.lim(); v = Math.round(Math.max(lo, Math.min(hi, v)));
@@ -629,6 +641,36 @@ function renderPlayer() {
     ${c.video && dur ? videoTimeline(c, dur, hits, gaps) : ""}`
     : `<div class="what">${esc(ui.node === "root" || !ui.node ? st.product : (selectedWorker() ? "Agent " + selectedWorker().index : ""))}<small>${ui.node === "root" || !ui.node ? "The brief, what research found, and the starting point each agent was given" : "Live"}</small></div>`);
 }
+const notesOf = (c) => ((ui.st && ui.st.notes) || []).filter((n) => n.cut === c.id && n.t != null).sort((a, b) => a.t - b.t);
+const playing = (c) => [...momentsOf(c), ...notesOf(c).map((n) => ({ t: n.t, note: n.text, mine: true }))].sort((a, b) => a.t - b.t);  // judge and human, in order
+async function post(url, body) { const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); return r.json(); }
+async function addNote() {
+  const c = cutById(ui.cut), inp = $("notein"), text = inp.value.trim(); if (!c || !text) return;
+  const v = primary(), t = ui.noteT != null ? ui.noteT : v ? v.currentTime : 0, run = ui.run;
+  $("notebtn").disabled = true;
+  try {
+    const note = await post("/api/note", { run, cut: c.id, t, text });
+    if (note && note.id && run === ui.run && ui.st) { ui.st.notes = [...(ui.st.notes || []), note]; inp.value = ""; ui.noteT = null; inp.blur(); render(); if (v && ui.notePaused) v.play().catch(() => {}); }
+  } catch (e) {}
+  noteUi();
+}
+async function delNote(id) {
+  const run = ui.run;
+  try { await post("/api/note/delete", { run, id }); if (run === ui.run && ui.st) { ui.st.notes = (ui.st.notes || []).filter((n) => n.id !== id); render(); } } catch (e) {}
+}
+function noteUi() {  // the box names the second the note will be pinned to: where the cut is now, or where it was when you began typing
+  const c = cutById(ui.cut), form = $("addnote"), show = !!(c && c.video);
+  if (form.hidden === show) form.hidden = !show;
+  if (!show) return;
+  const v = primary(), t = ui.noteT != null ? ui.noteT : v ? v.currentTime : 0, ph = `Add your own note at ${t.toFixed(1)}s`;
+  const inp = $("notein"); if (inp.placeholder !== ph) inp.placeholder = ph;
+  const off = !inp.value.trim(); if ($("notebtn").disabled !== off) $("notebtn").disabled = off;
+}
+$("notein").addEventListener("focus", () => { const v = primary(); ui.notePaused = !!(v && !v.paused); if (v) { ui.noteT = v.currentTime; v.pause(); } });
+$("notein").addEventListener("blur", () => { if (!$("notein").value.trim()) { ui.noteT = null; const v = primary(); if (v && ui.notePaused) v.play().catch(() => {}); ui.notePaused = false; } });
+$("notein").addEventListener("input", noteUi);
+$("notein").addEventListener("keydown", (e) => { if (e.key === "Escape") { $("notein").value = ""; $("notein").blur(); } });
+$("addnote").addEventListener("submit", (e) => { e.preventDefault(); addNote(); });
 function momentsOf(c) {  // the judge's notes pinned to seconds in the cut, plus where a cold viewer would scroll away
   const j = c.judge || {}, out = (j.moments || []).map((m, i) => ({ ...m, n: i + 1 }));
   const sa = String((j.cold_viewer || {}).scroll_away_at || ""), m = sa.match(/(\d+(?:\.\d+)?)\s*s/i);
@@ -639,12 +681,22 @@ function videoTimeline(c, dur, hits, gaps) {
   const at = (t) => (dur ? Math.min(100, Math.max(0, (t / dur) * 100)) : 0), step = dur > 16 ? 4 : 2;
   let ruler = ""; for (let t = 0; t < dur - 0.6; t += step) ruler += `<span style="left:${at(t)}%">${t}s</span>`;
   ruler += `<span class="end" style="left:100%">${dur.toFixed(1)}s</span>`;
-  const pins = momentsOf(c).map((m) => `<button class="pin ${m.scroll ? "scroll" : m.good ? "good" : "bad"}" data-seek="${m.t}" style="left:${at(m.t)}%" title="${m.t.toFixed(1)} s: ${esc(m.note)}">${m.scroll ? "scroll" : m.n}</button>`).join("");
+  // Every pin, the judge's and yours, goes in the first row where it clears the pins already there,
+  // so pins close in time stack downwards instead of covering each other.
+  const all = [...momentsOf(c).map((m) => ({ t: m.t, cls: m.scroll ? "scroll" : m.good ? "good" : "bad", lab: m.scroll ? "scroll" : String(m.n), tip: `${m.t.toFixed(1)} s: ${m.note}`, w: m.scroll ? 48 : 18 })),
+    ...notesOf(c).map((n) => ({ t: n.t, cls: "mine", lab: "you", tip: `${n.t.toFixed(1)} s, your note: ${n.text}`, w: 32 }))].sort((a, b) => a.t - b.t);
+  const W = Math.max(200, $("insp").clientWidth - 24), rows = [];
+  const pins = all.map((p) => {
+    const x = Math.max(p.w / 2, Math.min(W - p.w / 2, (at(p.t) / 100) * W));
+    let r = rows.findIndex((end) => x - p.w / 2 >= end + 4); if (r < 0) { r = rows.length; rows.push(0); }
+    rows[r] = x + p.w / 2;
+    return `<button class="pin ${p.cls}" data-seek="${p.t}" style="left:${at(p.t)}%;top:${4 + r * 22}px;--stem:${6 + r * 22}px;z-index:${10 - r}" title="${esc(p.tip)}">${esc(p.lab)}</button>`;
+  }).join("");
   return `<div class="vt" id="vt" title="This cut's own seconds. Frames the judge saw, sound hits in yellow, silence in red, and the judge's notes pinned where they apply. Click to jump.">
     <div class="vt-ruler">${ruler}</div>
     <div class="vt-frames">${(c.frames || []).map((f) => `<img src="${file(f)}" alt="">`).join("")}</div>
     <div class="vt-sound">${dur ? hits.map((t) => `<i class="hit" style="left:${at(t)}%"></i>`).join("") + gaps.map((g) => `<i class="gap" style="left:${at(g[0])}%;width:${at(g[1]) - at(g[0])}%"></i>`).join("") : ""}</div>
-    <div class="vt-pins">${pins}</div><div class="head" id="head"></div></div>
+    <div class="vt-pins" style="height:${Math.max(1, rows.length) * 22}px">${pins}</div><div class="head" id="head"></div></div>
     <div class="vtnote" id="vtnote"></div>`;
 }
 const primary = () => { const f = [...document.querySelectorAll("#player figure")].find((x) => x.dataset.cut === ui.cut); return f && f.querySelector("video"); };
@@ -654,16 +706,17 @@ function tick() {
     head.style.left = (v.currentTime / v.duration) * 100 + "%";
     const c = cutById(ui.cut), note = $("vtnote");
     if (c && note) {  // the judge's note for the moment now playing
-      const ms = momentsOf(c), m = ms.filter((x) => x.t <= v.currentTime + 0.3).pop() || null;
+      const ms = playing(c), m = ms.filter((x) => x.t <= v.currentTime + 0.3).pop() || null;
       const key = m ? m.t + m.note : "none";
       if (note.dataset.key !== key) {
         note.dataset.key = key;
-        note.className = "vtnote" + (m ? (m.scroll ? "" : m.good ? " good" : " bad") : "");
-        note.title = m ? m.note : ""; note.innerHTML = m ? `<b>${m.t.toFixed(1)}s</b>${esc(m.note)}` : ms.length ? "" : `<span style="color:var(--soft)">${c.judge ? "This judge run gave no notes tied to moments." : ""}</span>`;
-        document.querySelectorAll("#vt .pin").forEach((p) => p.classList.toggle("on", m && Number(p.dataset.seek) === m.t));
+        note.className = "vtnote" + (m ? (m.mine ? " mine" : m.scroll ? "" : m.good ? " good" : " bad") : "");
+        note.title = m ? m.note : ""; note.innerHTML = m ? `<b>${m.t.toFixed(1)}s${m.mine ? " you" : ""}</b>${esc(m.note)}` : ms.length ? "" : `<span style="color:var(--soft)">${c.judge ? "This judge run gave no notes tied to moments." : ""}</span>`;
+        document.querySelectorAll("#vt .pin").forEach((p) => p.classList.toggle("on", !!m && Number(p.dataset.seek) === m.t && p.classList.contains("mine") === !!m.mine));
       }
     }
   }
+  noteUi();
   const pp = $("pp"); if (pp && v) { const t = v.paused ? "Play" : "Pause"; if (pp.textContent !== t) pp.textContent = t; }
   if (ui.st && ui.st.status === "running") { renderClock(); moveNow(); }
   requestAnimationFrame(tick);
@@ -686,7 +739,7 @@ function renderTabs() {
     if (c && c.source && (ui.code.path !== c.source || (c.phase !== "judged" && Date.now() - (ui.code.at || 0) > 5000))) loadCode(c.source);
     h = c && c.source ? `<p>The program that renders this cut. <a href="${file(c.source)}" target="_blank">Open the file</a></p><pre class="code">${esc(ui.code.path === c.source && ui.code.text ? ui.code.text : "Loading")}</pre>` : `<p>Pick a version to read its program.</p>`;
   } else if (ui.tab === "Brief") h = briefHtml(st);
-  else h = `<p>What the agents wrote down for each other. Each new idea is meant to read this before it starts.</p>` +
+  else h = yoursHtml([...(st.notes || [])].sort((a, b) => a.ts - b.ts), true) + (st.notes && st.notes.length ? `<h2>The agents' notes</h2>` : "") + `<p>What the agents wrote down for each other. Each new idea is meant to read this before it starts.</p>` +
       (st.memory.length ? st.memory.map((m) => `<div class="mem"><small>${esc(nice(m.step))} for ${esc(m.idea_id || "")}</small>${esc(m.summary)}${m.evidence ? `<small>Evidence: ${esc(m.evidence)}</small>` : ""}${m.next_action ? `<small>Next: ${esc(m.next_action)}</small>` : ""}</div>`).join("") : `<p>Nothing yet.</p>`);
   const el = $("body");
   if (put(el, h) && last.bodyFor !== ui.tab + ui.cut + ui.node) { el.scrollTop = ui.tab === "Agent" ? el.scrollHeight : 0; last.bodyFor = ui.tab + ui.cut + ui.node; }
@@ -700,11 +753,17 @@ async function loadCode(path) { ui.code = { path, text: ui.code.path === path ? 
 
 const CRIT = { comprehension: "A cold viewer got it", hook: "First second stops the thumb", one_idea: "One idea, carried through", truth_shown: "A real product truth is shown",
   craft: "Craft", shown_not_told: "Shown, not explained", look: "One committed look", not_generic: "Not generic", brand_fit: "Looks like the brand made it" };
+function yoursHtml(notes, named) {
+  if (!notes.length) return "";
+  return `<h2>Your notes</h2>` + notes.map((n) => { const c = cutById(n.cut);
+    return `<div class="moment mine" data-cut="${esc(n.cut || "")}" data-seek="${n.t ?? 0}" ${named ? "data-goto" : ""}><b>${n.t != null ? n.t.toFixed(1) + "s" : ""}</b><span>${esc(n.text)}${named && c ? `<small style="display:block;color:var(--soft)">${esc(c.idea_title)}, agent ${c.worker}, version ${c.n}</small>` : ""}</span><button class="del" data-delnote="${esc(n.id)}" aria-label="Delete this note" title="Delete this note">Delete</button></div>`; }).join("");
+}
 function verdictHtml(st, c) {
-  if (c.phase !== "judged") return `<p>Version ${c.n} is ${esc(c.phase)}. The verdict appears as soon as the judge has seen it.</p>`;
+  if (c.phase !== "judged") return `<p>Version ${c.n} is ${esc(c.phase)}. The verdict appears as soon as the judge has seen it.</p>` + yoursHtml(notesOf(c), false);
   const j = c.judge, prev = versionsOf(c.worker, c.idea).filter((v) => v.n < c.n && v.judge).pop();
   let h = `<div class="verdict-top"><span class="big">${c.correct ? score(c.score) : "0"}</span><span class="of">out of 10${prev && c.correct && prev.score != null ? `<br>version ${prev.n} scored ${score(prev.score)}` : ""}</span></div>`;
   if (c.id === st.winner) h += `<div class="say win"><b>${st.winner_chosen ? "Chosen as the final cut" : "Leading so far"}</b>${st.winner_chosen && st.decision && st.decision.reason ? esc(st.decision.reason) : "Highest score among the cuts that passed every check."}</div>`;
+  h += yoursHtml(notesOf(c), false);
   if ((c.gate_failures || []).length) h += `<div class="say"><b style="color:var(--cut)">Failed the basic checks, so it scores zero</b>${c.gate_failures.map(esc).join("<br>")}</div>`;
   else if (!j && c.message) h += `<div class="say"><b>What happened</b>${esc(c.message)}</div>`;
   if (!j) return h;
@@ -850,11 +909,17 @@ function selectNode(id) {
   ui.compare = false; render();
 }
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-run],[data-side],[data-tab],[data-cut],[data-node],[data-seek],[data-zoom],#pp,#snd,#cmp,#vt");
+  const t = e.target.closest("[data-delnote],[data-run],[data-side],[data-tab],[data-cut],[data-node],[data-seek],[data-zoom],#pp,#snd,#cmp,#vt");
   if (!t) return;
   if (t.dataset.run) { pick(t.dataset.run); renderRuns(); if (window.matchMedia("(max-width: 1100px)").matches) setSide(false); return; }
   if (t.dataset.side) return setSide(document.body.classList.contains("nothreads"));
   if (!ui.st) return;  // a run is still loading
+  if (t.dataset.delnote) return delNote(t.dataset.delnote);
+  if (t.dataset.goto != null && t.dataset.cut && t.dataset.cut !== ui.cut) {  // a note listed in the Notes tab: open its cut at that second
+    const s = Number(t.dataset.seek); selectCut(t.dataset.cut);
+    const v = primary(); if (v) v.addEventListener("loadedmetadata", () => { v.currentTime = s; }, { once: true });
+    return;
+  }
   if (t.dataset.tab) { ui.tab = t.dataset.tab; return renderTabs(); }
   if (t.id === "pp") { const v = primary(); if (v) { const play = v.paused; document.querySelectorAll("#player video").forEach((x) => (play ? x.play().catch(() => {}) : x.pause())); } return; }
   if (t.id === "snd") { ui.sound = !ui.sound; return renderPlayer(); }

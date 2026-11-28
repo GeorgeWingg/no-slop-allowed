@@ -3,7 +3,8 @@
 
   python3 monitor/server.py [--port 8799]
 
-Reads only. Everything comes from files the pipeline already writes:
+It never changes what the pipeline wrote. The one thing it writes is your own notes on a cut, to
+outputs/<run>/human_notes.jsonl. Everything else comes from files the pipeline already writes:
   outputs/<run>/events.jsonl                      our stages: research, task, the loop, collect
   agentic-scientist/results/<run>/<agent>/        Sakana's records: workers, ideas, attempts, memory
   .../ideas/<idea>/program_N/metrics.json         every cut's gates and judge verdict
@@ -143,8 +144,50 @@ def run_root_from(events: list[dict], start: dict) -> Path | None:
 
 # ---------- one run ----------
 
+RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@:-]*$")
+_notes_lock = threading.Lock()
+
+
+def notes_path(run_id: str) -> Path | None:
+    """Where a run's human notes live: beside the run, so they follow it when it is archived."""
+    if not RUN_ID.match(run_id) or ".." in run_id:
+        return None
+    d = FORK / "results" / run_id.split(":", 1)[1] if run_id.startswith("results:") else OUT / run_id
+    return d / "human_notes.jsonl" if d.is_dir() else None
+
+
+def human_notes(run_id: str) -> list[dict]:
+    path = notes_path(run_id)
+    return [n for n in jsonl(path) if n.get("id") and n.get("text")] if path and path.is_file() else []
+
+
+def add_note(run_id: str, cut, t, text) -> dict | None:
+    path, text = notes_path(run_id), str(text or "").strip()[:2000]
+    if not path or not text:
+        return None
+    note = {"id": f"{time.time_ns():x}", "ts": time.time(), "cut": str(cut)[:400] if cut else None,
+            "t": round(float(t), 2) if isinstance(t, (int, float)) and 0 <= t < 36000 else None, "text": text}
+    with _notes_lock, path.open("a") as f:
+        f.write(json.dumps(note, ensure_ascii=False) + "\n")
+    return note
+
+
+def delete_note(run_id: str, note_id: str) -> bool:
+    path = notes_path(run_id)
+    if not path or not path.is_file():
+        return False
+    with _notes_lock:
+        keep = [n for n in jsonl(path) if n.get("id") != note_id]
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text("".join(json.dumps(n, ensure_ascii=False) + "\n" for n in keep))
+        tmp.replace(path)
+    return True
+
+
 def run_state(run_id: str) -> dict:
     now = time.time()
+    if not RUN_ID.match(run_id) or ".." in run_id:
+        return {"error": "no such run"}
     events: list[dict] = []
     out_dir = None
     if run_id.startswith("results:"):
@@ -231,7 +274,7 @@ def run_state(run_id: str) -> dict:
         "traces": rel(out_dir / "traces.json") if out_dir else None,
         "memory": [{k: m.get(k) for k in ("timestamp", "step", "idea_id", "summary", "evidence", "next_action")}
                    for m in jsonl(root / "memory.jsonl")] if root else [],
-        "cost": cost, "run_root": rel(root) if root else None,
+        "cost": cost, "run_root": rel(root) if root else None, "notes": human_notes(run_id),
     }
 
 
@@ -702,9 +745,40 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self):
+    def local(self) -> bool:
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
-        if host not in ("127.0.0.1", "localhost", "::1", ""):
+        return host in ("127.0.0.1", "localhost", "::1", "")
+
+    def do_POST(self):
+        """Your own notes on a cut. Only this page, on this machine, may write them."""
+        origin = urlparse(self.headers.get("Origin") or "").hostname
+        if not self.local() or origin not in (None, "127.0.0.1", "localhost", "::1") \
+                or "application/json" not in (self.headers.get("Content-Type") or ""):
+            return self.send_json({"error": "notes can only be written from the monitor page"}, 403)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= 20000:
+                return self.send_json({"error": "too long"}, 400)
+            body = json.loads(self.rfile.read(n))
+            run = str(body.get("run") or "")
+            path = urlparse(self.path).path
+            if path == "/api/note":
+                note = add_note(run, body.get("cut"), body.get("t"), body.get("text"))
+                return self.send_json(note, 200) if note else self.send_json({"error": "nothing to save"}, 400)
+            if path == "/api/note/delete":
+                return self.send_json({"ok": delete_note(run, str(body.get("id") or ""))})
+            self.send_json({"error": "not found"}, 404)
+        except (ValueError, AttributeError):
+            self.send_json({"error": "bad request"}, 400)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as exc:  # noqa: BLE001
+            import traceback
+            print(f"500 on POST {self.path}", file=sys.stderr); traceback.print_exc()
+            self.send_json({"error": str(exc)}, 500)
+
+    def do_GET(self):
+        if not self.local():
             return self.send_json({"error": "this monitor only answers on localhost"}, 403)
         url = urlparse(self.path)
         path = unquote(url.path)
