@@ -380,6 +380,8 @@ def build_traces(out_dir: Path, run_roots, brief_path: str) -> dict:
     steps = []
     for stage in ("research", "task", "investigate", "collect", "audio"):
         evs = [e for e in events if e["stage"] == stage]
+        if not evs:
+            continue   # a stage that did not run (e.g. the audio pass when it is off)
         s_start = next((e for e in evs if e["kind"] == "stage_start"), {})
         s_end = next((e for e in evs if e["kind"] == "stage_end"), {})
         llm = [e for e in evs if e["kind"] == "llm_call"]
@@ -393,6 +395,16 @@ def build_traces(out_dir: Path, run_roots, brief_path: str) -> dict:
             "outputs": s_end.get("outputs", {}), "duration_ms": int((s_end.get("seconds") or 0) * 1000),
         }
         if stage == "investigate":
+            # The prompt every worker agent got, and every cut it made as a tool call to the judge with the verdict.
+            task_md = next((Path(c.split("paths.task_dir=", 1)[1].split()[0]) for c in
+                            [l.get("command", "") for l in (s_start.get("inputs") or {}).get("loops", [])] if "paths.task_dir=" in c), None)
+            if task_md and (FORK / task_md / "task.md").exists():
+                step["prompt"] = (FORK / task_md / "task.md").read_text()
+            step["tool_calls"] += [{"tool": "evaluate.py (gates, then Claude judges frames vs brand while Gemini watches with sound)",
+                                    "arguments": {"agent": c.get("agent"), "idea": c.get("idea_id"), "program_dir": c.get("program_dir"),
+                                                  "worker": c.get("worker")},
+                                    "result": {"score": c.get("score"), "gate_failures": c.get("gate_failures"), "judge": c.get("judge")}}
+                                   for c in scored_cuts(run_roots)]
             step["ideas"] = [dict(x, loop=str(r.parent.name)) for r in run_roots for f in [r / "ideas_history.jsonl", *sorted(r.glob("worker_*/ideas_history.jsonl"))] for x in load_jsonl(f)]
             step["attempts"] = [dict(x, loop=str(r.parent.name)) for r in run_roots for f in [r / "attempts_history.jsonl", *sorted(r.glob("worker_*/attempts_history.jsonl"))] for x in load_jsonl(f)]
             step["shared_memory"] = [dict(x, loop=str(r.parent.name)) for r in run_roots for f in [r / "memory.jsonl", *sorted(r.glob("worker_*/memory.jsonl"))] for x in load_jsonl(f)]

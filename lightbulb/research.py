@@ -532,12 +532,39 @@ def brand_md(task: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def find_url(brief: dict, log, pack: Path) -> str | None:
+    """The brand's own official page for this product, found by web search. None if there isn't one."""
+    pack.mkdir(parents=True, exist_ok=True)
+    try:
+        out = agent(f"Find the official web page, on the brand's own site, that best shows this product (or products) with real "
+                    f"product photos. Prefer the brand's own product page over retailers, news or Wikipedia. If several products "
+                    f"are named, the brand's range page that shows them all.\n\nBRIEF\n{brief['text'][:3000]}\n\n"
+                    'End with only this JSON: {"url": "https://..." or null, "why": "one line"}',
+                    system="You find official brand web pages. Brand sites often block automated fetches (403): that is fine, answer from "
+                           "the search results. Never ask a question or explain at length. Your last message is only the JSON object.",
+                    tools="WebSearch,WebFetch", dirs=[], cwd=pack, log=log, role="find_url", timeout=90)
+        url = out.get("url")
+    except Exception as exc:   # it answered in prose: take the first link it gave in its logged reply
+        said = str(getattr(exc, "doc", "")) + str(exc)
+        try:
+            calls = [json.loads(l) for l in Path(log.path).read_text().splitlines()]
+            said += " ".join(str(e.get("output", "")) for e in calls if e.get("role") == "find_url")
+        except Exception:
+            pass
+        found = re.search(r"https?://[^\s)>\]`\"'*]+", said)
+        url = found.group(0).rstrip(".,;") if found else None
+        log.emit("note", text=f"brand page from the finder's prose: {url}")
+    return url if isinstance(url, str) and url.startswith("http") else None
+
+
 def research(brief: dict, log, deadline, pack: Path | None = None, repo_root: Path | None = None) -> dict:
     """Brief -> brand pack. Returns the task dict (also written to <pack>/brand.json)."""
     repo_root = repo_root or Path(__file__).resolve().parent.parent
     pack = Path(pack or repo_root / "outputs" / Path(brief["path"]).stem / "brand")
     if pack.exists():
         shutil.rmtree(pack)
+    if not brief.get("url"):
+        brief = {**brief, "url": find_url(brief, log, pack)}   # no link given: find the brand's own page, so we have real photos
     got = gather(brief, pack, log)
     tiers = ["brief"] + (["brand page"] if got["text"] or got["screenshot"] else [])
     notes = brand_notes(brief, repo_root)
