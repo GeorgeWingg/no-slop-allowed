@@ -22,7 +22,31 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--table); color: var(--ink); font: 14px/1.45 var(--text); display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+  grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+body > header, body > main, body > #tlwrap { grid-column: 2; }
+
+/* threads: every run, grouped by brief, newest first */
+#threads { grid-column: 1; grid-row: 1 / -1; width: 264px; background: #1D2023; color: #E6E9E6; display: flex; flex-direction: column; min-height: 0; }
+body.nothreads #threads { display: none; }
+.th-head { display: flex; justify-content: flex-end; padding: 10px 12px 0; }
+.th-list { overflow-y: auto; padding: 0 8px 16px; flex: 1; min-height: 0; }
+.th-group { margin-top: 14px; }
+.th-group > div { padding: 4px 10px; font-size: 13px; color: #9BA39F; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.th { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 6px; color: #E6E9E6; }
+.th:hover { background: #2A2E32; }
+.th[aria-current="true"] { background: #3A3F44; }
+.th .dot { width: 7px; height: 7px; border-radius: 50%; background: transparent; }
+.th.live .dot { background: var(--bulb); }
+.th .when { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.th .when small { display: block; color: #9BA39F; font-size: 12px; }
+.th .sc { font: 700 20px/1 var(--num); color: #E6E9E6; }
+.th .sc.none { font: 400 12px/1 var(--text); color: #9BA39F; }
+.sidebtn { width: 30px; height: 26px; border-radius: 5px; display: inline-grid; place-items: center; color: inherit; flex: 0 0 auto; }
+.sidebtn:hover { background: rgba(127,127,127,.18); }
+.sidebtn i { width: 16px; height: 13px; border: 1.6px solid currentColor; border-radius: 3px; position: relative; display: block; }
+.sidebtn i::before { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; border-left: 1.6px solid currentColor; }
+.current { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.current small { color: var(--soft); margin-left: 6px; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 h2 { font: 600 13px/1.3 var(--text); color: var(--soft); margin: 18px 0 6px; }
@@ -34,19 +58,7 @@ a { color: inherit; }
 /* ---------- top bar ---------- */
 header { display: flex; align-items: center; gap: 20px; padding: 10px 18px; border-bottom: 1px solid var(--rule); }
 .mark { font-weight: 600; font-size: 16px; white-space: nowrap; }
-.runs { flex: 1; min-width: 0; }
-.runpick { display: inline-flex; align-items: center; gap: 8px; position: relative; color: var(--soft); }
-.runpick select { appearance: none; -webkit-appearance: none; font: inherit; color: var(--ink); background: transparent; border: 0;
-  padding: 4px 18px 4px 0; cursor: pointer; max-width: 46ch; text-overflow: ellipsis; }
-.runpick::after { content: ""; position: absolute; right: 4px; top: 50%; width: 6px; height: 6px; margin-top: -5px;
-  border-right: 1.5px solid var(--soft); border-bottom: 1.5px solid var(--soft); transform: rotate(45deg); pointer-events: none; }
-.runpick select:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
-.runpick .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--rule); }
-.runpick .dot.live { background: var(--bulb); }
-.run { padding: 5px 10px; border-radius: 4px; white-space: nowrap; color: var(--soft); display: flex; gap: 8px; align-items: baseline; }
-.run[aria-current="true"] { background: var(--ink); color: var(--paper); }
-.run .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--rule); align-self: center; }
-.run.live .dot { background: var(--bulb); }
+.runs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
 .clock { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; }
 .clock .t { font: 700 40px/1 var(--num); font-variant-numeric: tabular-nums; }
 .clock .of { font: 700 22px/1 var(--num); color: var(--soft); }
@@ -238,6 +250,7 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
 @media (max-width: 1100px) {
   html, body { height: auto; }
   body { overflow: visible; display: block; }
+  #threads { position: fixed; left: 0; top: 0; bottom: 0; z-index: 20; box-shadow: 0 0 0 100vmax rgba(0,0,0,.25); }
   main { grid-template-columns: minmax(0, 1fr); min-height: auto; }
   #tlwrap { position: sticky; bottom: 0; z-index: 5; }
   #treebox { height: 70vh; } #insp { border-left: 0; border-top: 1px solid var(--rule); } .body { max-height: 70vh; }
@@ -247,9 +260,13 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
 </style>
 </head>
 <body>
+<aside id="threads" aria-label="Runs">
+  <div class="th-head"><button class="sidebtn" data-side="close" aria-label="Hide runs" title="Hide runs ([)"><i></i></button></div>
+  <nav class="th-list" id="thlist"></nav>
+</aside>
 <header>
   <div class="mark">Lightbulb Labs</div>
-  <div class="runs"><label class="runpick"><span class="dot" id="rundot"></span><select id="runs" aria-label="Run"></select></label></div>
+  <div class="runs"><button class="sidebtn" id="sideopen" data-side="open" aria-label="Show runs" title="Show runs ([)"><i></i></button><span class="current" id="current"></span></div>
   <div class="clock" id="clock"></div>
 </header>
 <main>
@@ -327,15 +344,30 @@ function elapsedNow() { const st = ui.st; if (!st) return 0; return st.status ==
 // ---------- header ----------
 const shortName = (s) => String(s).replace(/^Teenage Engineering\s+/i, "").slice(0, 28);
 function renderRuns() {
-  const sel = $("runs");
-  const html = ui.runs.slice(0, 20).map((r) => {
+  const groups = new Map();
+  for (const r of ui.runs) {
+    const key = r.brief || r.product;
+    if (!groups.has(key)) groups.set(key, { name: shortName(r.product), runs: [] });
+    groups.get(key).runs.push(r);
+  }
+  const day = (t) => new Date(t * 1000).toLocaleDateString([], { day: "numeric", month: "short" });
+  const today = day(Date.now() / 1000);
+  put($("thlist"), [...groups.values()].map((g) => `<div class="th-group"><div>${esc(g.name)}</div>` + g.runs.map((r) => {
     const when = new Date(r.started * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    return `<option value="${esc(r.id)}" ${r.id === ui.run ? "selected" : ""}>${esc(shortName(r.product))}, started ${when}${r.running ? ", running" : ""}</option>`;
-  }).join("");
-  if (last.runs !== html && document.activeElement !== sel) { last.runs = html; sel.innerHTML = html; }
+    const state = r.running ? `Running, ${mmss(r.elapsed)}` : r.ended ? (r.has_final ? `Finished in ${mmss(r.elapsed)}` : "Finished, no cut") : "Stopped";
+    const right = r.score != null ? `<span class="sc">${score(r.score)}</span>` : `<span class="sc none">${r.running ? "" : r.has_final ? "" : "no cut"}</span>`;
+    return `<button class="th ${r.running ? "live" : ""}" aria-current="${r.id === ui.run}" data-run="${esc(r.id)}"><span class="dot"></span>
+      <span class="when">${day(r.started) === today ? "" : day(r.started) + ", "}${when}<small>${esc(state)}${r.workers ? `, ${r.workers} agents` : ""}</small></span>${right}</button>`;
+  }).join("") + `</div>`).join("") || `<div class="th-group"><div>No runs yet.</div></div>`);
   const cur = ui.runs.find((r) => r.id === ui.run);
-  $("rundot").className = "dot" + (cur && cur.running ? " live" : "");
+  put($("current"), cur ? `${esc(shortName(cur.product))}<small>started ${new Date(cur.started * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>` : "");
 }
+function setSide(open) {
+  document.body.classList.toggle("nothreads", !open); store.set("lb.threads", open ? "1" : "0");
+  $("sideopen").style.display = open ? "none" : "";
+  last.tree = null; last.timeline = null; if (ui.st) { renderTree(); renderTimeline(); }
+}
+
 function renderClock() {
   const st = ui.st; if (!st) return;
   const el = elapsedNow(), over = st.deadline_s && el > st.deadline_s;
@@ -726,8 +758,10 @@ function selectNode(id) {
   ui.compare = false; render();
 }
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-run],[data-tab],[data-cut],[data-node],[data-seek],[data-zoom],#pp,#snd,#cmp,#vt");
+  const t = e.target.closest("[data-run],[data-side],[data-tab],[data-cut],[data-node],[data-seek],[data-zoom],#pp,#snd,#cmp,#vt");
   if (!t) return;
+  if (t.dataset.run) { pick(t.dataset.run); renderRuns(); if (window.matchMedia("(max-width: 1100px)").matches) setSide(false); return; }
+  if (t.dataset.side) return setSide(t.dataset.side === "open");
   if (t.dataset.tab) { ui.tab = t.dataset.tab; return renderTabs(); }
   if (t.id === "pp") { const v = primary(); if (v) { const play = v.paused; document.querySelectorAll("#player video").forEach((x) => (play ? x.play().catch(() => {}) : x.pause())); } return; }
   if (t.id === "snd") { ui.sound = !ui.sound; return renderPlayer(); }
@@ -750,8 +784,9 @@ document.addEventListener("keydown", (e) => {
   if (e.key === " " && ui.st && $("pp")) { e.preventDefault(); $("pp").click(); }
   if (e.key === "t" || e.key === "T") setFolded(!$("tlwrap").classList.contains("folded"));
   if (e.key === "f" || e.key === "F") fitView();
+  if (e.key === "[") setSide(document.body.classList.contains("nothreads"));
 });
-$("runs").addEventListener("change", (e) => { pick(e.target.value); renderRuns(); });
+setSide(store.get("lb.threads") !== "0");
 $("tltoggle").addEventListener("click", () => setFolded(!$("tlwrap").classList.contains("folded")));
 setFolded(store.get("lb.timelineFolded") === "1");
 window.addEventListener("resize", () => { last.tree = null; last.timeline = null; if (ui.st) { renderTree(); renderTimeline(); } });

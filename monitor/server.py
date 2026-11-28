@@ -101,7 +101,9 @@ def list_runs() -> list[dict]:
             t0 = epoch(start.get("ts")) or ev.stat().st_mtime
             touch = max([ev.stat().st_mtime] + [p.stat().st_mtime for p in (root.glob("worker_*/events.jsonl") if root else [])])
             alive = not end and time.time() - touch < 150
-            runs.append({"id": d.name, "product": start.get("product") or d.name, "started": t0,
+            won = next((e for e in reversed(events) if e.get("kind") == "decision" and e.get("action") == "winner"), {})
+            runs.append({"id": d.name, "product": start.get("product") or d.name, "started": t0, "brief": start.get("brief"),
+                         "workers": start.get("workers"), "model": start.get("model"), "score": num(won.get("score")),
                          "deadline_s": start.get("deadline_s"), "ended": bool(end), "running": alive,
                          "elapsed": end.get("t") if end else (time.time() - t0 if alive else touch - t0),
                          "has_final": (d / "final.mp4").exists()})
@@ -194,7 +196,7 @@ def run_state(run_id: str) -> dict:
         chosen = winner_id is not None
     if not winner_id and scored:
         winner_id = scored[0]["id"]
-    decision = next((slim_event(e) for e in events if e.get("kind") == "decision"), None)
+    decision = next((slim_event(e) for e in reversed(events) if e.get("kind") == "decision" and e.get("action") == "winner"), None)
 
     summary = load(root / "parallel_summary.json", {}) if root else {}
     loop_done = bool(summary) or bool(end)
