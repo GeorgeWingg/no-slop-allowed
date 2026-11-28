@@ -6,7 +6,8 @@ Generated stills and video come from fal and are used for pictures of the world,
   Brand:    asset(name), cutout(img), put(canvas, img, center, width), fill(img, zoom, focus), rgb("#hex")
             The product is always a real photo from assets/. Never redraw the product in code.
   Frames:   canvas(), text(), fit_font(), ease()
-  Audio:    click(), tone(), noise(), place(), save_wav()         (numpy, 44.1 kHz mono)
+  Music:    tracks(), music(track_id, seconds), beats(audio)      real tracks from the team's bank; never synthesise music
+  Audio:    click(), tone(), noise(), place(), save_wav()         small product sounds only (numpy, 44.1 kHz mono)
   Video:    write_video(frames, wav_path, out_path)               (ffmpeg, 1080x1920, 30 fps)
   fal:      fal_animate(frame, motion, seconds, out_mp4)  real frame in, moving clip out; video_frames(mp4) reads it back
             fal_still(prompt, out_png)                    a new picture, for things that are not the product
@@ -177,6 +178,80 @@ def save_wav(track: np.ndarray, path: str | Path) -> str:
         f.setframerate(SR)
         f.writeframes(pcm.tobytes())
     return str(path)
+
+
+# ---------- music: real tracks from the team's bank (Music/tracks.json). Never synthesise music in code. ----------
+
+def _task() -> dict:
+    path = Path(__file__).resolve().parent / "task.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+MUSIC_DIR = Path(os.environ.get("LIGHTBULB_MUSIC") or _task().get("music_dir") or "Music")
+
+
+def tracks() -> list[dict]:
+    """The bank: [{id, title, genre, mood, energy (1-5), archetype, duration_seconds, attribution}]."""
+    index = MUSIC_DIR / "tracks.json"
+    if not index.exists():
+        return []
+    out = []
+    for t in json.loads(index.read_text()).get("tracks", []):
+        if (MUSIC_DIR / t.get("file_path", "")).is_file():
+            out.append({k: t.get(k) for k in ("id", "title", "artist", "genre", "mood", "energy", "archetype",
+                                              "duration_seconds", "attribution", "file_path")})
+    return out
+
+
+def _decode(path: Path) -> np.ndarray:
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, dtype=np.float32).copy()
+
+
+def beats(audio: np.ndarray) -> tuple[float, list[float]]:
+    """(bpm, beat times in seconds) of a piece of audio. Cut the picture on these."""
+    hop = 512
+    n = (len(audio) - 2048) // hop
+    if n < 32:
+        return 120.0, [i * 0.5 for i in range(int(len(audio) / SR / 0.5))]
+    window = np.hanning(2048)
+    spec = np.abs(np.fft.rfft(np.stack([audio[i * hop: i * hop + 2048] * window for i in range(n)]), axis=1))
+    flux = np.maximum(0, np.diff(np.log1p(spec), axis=0)).sum(axis=1)
+    flux = flux - flux.mean()
+    rate = SR / hop
+    lags = np.arange(int(rate * 60 / 180), int(rate * 60 / 70))
+    score = [float(np.dot(flux[:-lag], flux[lag:])) for lag in lags]
+    lag = int(lags[int(np.argmax(score))])
+    phase = int(np.argmax([flux[p::lag].sum() for p in range(lag)]))
+    return round(60 * rate / lag, 1), [round((phase + k * lag) / rate, 3) for k in range((n - phase) // lag + 1)]
+
+
+def music(track_id: str, seconds: float, start: float | None = None, level: float = 0.8) -> tuple[np.ndarray, float, list[float]]:
+    """`seconds` of a real track from the bank -> (audio, bpm, beat times within it).
+
+    start=None picks the most energetic stretch and begins it exactly on a beat. The end fades out.
+    Mix it as the bed of the ad: track = audio.copy(); then tk.place(track, tk.click(), t) for product sounds on top.
+    """
+    info = next((t for t in tracks() if t["id"] == track_id), None)
+    if info is None:
+        raise ValueError(f"no track {track_id!r} in the bank; ids: {[t['id'] for t in tracks()]}")
+    full = _decode(MUSIC_DIR / info["file_path"])
+    bpm, grid = beats(full[: SR * 90])
+    n = int(seconds * SR)
+    if start is None:
+        power = np.cumsum(full.astype(np.float64) ** 2)
+        candidates = [b for b in grid if b * SR + n < len(full)] or [0.0]
+        start = max(candidates, key=lambda b: power[int(b * SR) + n - 1] - power[int(b * SR)])
+    clip = full[int(start * SR): int(start * SR) + n].copy()
+    if len(clip) < n:
+        clip = np.concatenate([clip, np.zeros(n - len(clip), dtype=np.float32)])
+    peak = float(np.abs(clip).max()) or 1.0
+    clip *= level / peak
+    fade = int(0.5 * SR)
+    clip[-fade:] *= np.linspace(1, 0, fade, dtype=np.float32)
+    clip[: int(0.02 * SR)] *= np.linspace(0, 1, int(0.02 * SR), dtype=np.float32)
+    return clip, bpm, [round(b - start, 3) for b in grid if start <= b < start + seconds]
 
 
 # ---------- video ----------

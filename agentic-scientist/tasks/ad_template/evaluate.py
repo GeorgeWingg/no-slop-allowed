@@ -54,8 +54,11 @@ CRITERIA = {
                  "Same colours, same feel of type, same kind of composition and restraint? Is the product on screen the real "
                  "photographed product, undistorted? Would a fan of this brand believe the brand made it? A product redrawn "
                  "in code, colours the brand does not use, or anything on the brand's never list = 0.",
+    "copy": "Read every word on screen. Each line must be the brand's own line (see the brand's copy below), the product's "
+            "name, or sit so close to the brand's own lines that it could be one. Invented taglines, puns, clever one-liners "
+            "and anything that sounds written by an AI = 0. No added words beyond the name = 2.",
 }
-WEIGHT = {"brand_fit": 3, "look": 2}  # everything else counts once
+WEIGHT = {"brand_fit": 3, "look": 2, "copy": 2}  # everything else counts once
 
 COLD_SYSTEM = ("You are a person scrolling a phone feed who just saw a short vertical ad. You get a sheet of frames "
                "from it in time order with timestamps, and a summary of its sound. You know nothing else about it. "
@@ -240,6 +243,8 @@ def judge(sheet: Path, info: dict, audio: dict) -> dict:
     brand = (f"THE BRAND\nThe look: {style.get('one_line', '')}\n"
              f"Its colours: {json.dumps([p.get('hex') for p in style.get('palette', [])])}\n"
              f"It never: {json.dumps(style.get('never', []), ensure_ascii=False)}\n"
+             f"The brand's own copy, word for word: {json.dumps(TASK.get('copy_bank', []), ensure_ascii=False)}\n"
+             f"Music used must be a real track from the team's bank, not synthesised beeps.\n"
              f"How its own ads are built: {json.dumps(TASK.get('ad_grammar', []), ensure_ascii=False)}\n\n") if style else ""
     grade = ask(GRADE_SYSTEM,
                 f"The ad is {info['duration']:.1f} seconds long. {sound}\n\n"

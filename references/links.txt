@@ -1,0 +1,2 @@
+# One ad URL per line (YouTube, TikTok, Instagram, Vimeo). Or drop video files into this folder.
+# Then run: python3 -m lightbulb.references

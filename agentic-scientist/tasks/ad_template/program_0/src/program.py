@@ -34,12 +34,14 @@ def solution(out_dir: str) -> str:
     ink = (20, 20, 20) if sum(back) > 380 else (245, 245, 245)
     face = STYLE.get("type", {}).get("closest_available", "helvetica_neue")
 
-    # Sound first: a click on every beat, a low tone on every fourth.
-    track = tk.silence(SECONDS)
-    for i in range(int(SECONDS / BEAT)):
-        tk.place(track, tk.click(), i * BEAT)
-        if i % 4 == 0:
-            tk.place(track, tk.tone(55, 0.4, level=0.5, decay=0.15), i * BEAT)
+    # Sound first: a real track from the bank (the one research picked for this brand). Cut on its beats.
+    picks = [p["id"] for p in TASK.get("music_picks", [])] or [t["id"] for t in tk.tracks()[:1]]
+    if picks:
+        track, bpm, beat_times = tk.music(picks[0], SECONDS)
+    else:                                                   # no bank on this machine: silence with a click per beat
+        track, beat_times = tk.silence(SECONDS), [i * BEAT for i in range(int(SECONDS / BEAT))]
+        for b in beat_times:
+            tk.place(track, tk.click(level=0.3), b)
     wav = tk.save_wav(track, out / "audio.wav")
 
     products = [a for a in TASK.get("assets", []) if a.get("kind") == "product"] or TASK.get("assets", [])

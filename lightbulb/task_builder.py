@@ -41,7 +41,8 @@ The ad has to look and sound like **this brand made it**. {reference_rule}
 ## How good ads here are built
 - The first second is a hook: something that stops a thumb. Decide exactly what it is.
 - One idea only. If it needs explaining, it is the wrong idea.
-- Sound carries half of it. Build the sound first and cut the picture to it.
+- Sound carries half of it. **The music is a real track from the team's bank**: `tk.music(id, seconds)` gives you the audio, its tempo and its beat times. Start from the tracks picked for this brand (listed under Music below; `tk.tracks()` lists the whole bank). Never synthesise music, beats or melodies in code: sine tones and clicks as music are an instant fail. Cut the picture on the track's beat times. Small product sounds (one click when a key goes down) may sit quietly on top.
+- **Words on screen come from the brand, not from you.** Use only lines from "The brand's own copy" below, word for word, and the product name. Do not write taglines, jokes or clever one-liners; an invented line reads as AI and scores 0 on `copy`. Fewer words is better; no words is fine.
 - Text and the wordmark are drawn in code, exactly, in the brand's type. Never ask an image or video model for text.
 - **Motion comes from the real photo, brought to life by fal.** Sliding and zooming stills is not motion, and the judge marks it down every time ("nothing physically happens"). When `tk.fal_available()` is true: compose the exact 9:16 start frame yourself (the real product photo on the brand's ground, framed the way the brand frames it), then `tk.fal_animate(frame, "one simple physical action", 4, out)`. Good actions: a fingertip enters and presses one key; the screen lights up; a cable is pushed in; the product is set down on the surface. One action per clip, locked camera, and the product must not change shape.
 - fal video takes about a minute: ask for your clip first, and build the sound while it runs. At most 2 clips per attempt, 480p, 4 or 5 seconds each. Read two frames of each clip before you use it; if the product's labels have turned to mush or it has grown parts, use less of the clip or drop it and hold on the still.
@@ -126,8 +127,17 @@ def build_task_dir(task: dict, slug: str, workers: int, seed: int, fork_root: Pa
     (task_dir / "evaluate.py").write_text(evaluator.replace("__BRAND_DIR__", str(brand_dir)))
 
     seeds = make_seeds(task, workers, load_formats(repo_root), random.Random(seed))
+    def direction(f: dict) -> str:
+        text = f"`{f['id']}` ({f.get('how', '')})"
+        if f.get("from_ad"):                         # a direction taken from a real reference ad
+            sheet = f.get("reference_sheet") and (repo_root / f["reference_sheet"]).resolve()
+            text += (f" Built like the real ad \"{f['from_ad']}\": it opens on {f.get('first_second', '')} "
+                     f"Shots: {f.get('shots', '')} Ending: {f.get('ending', '')}"
+                     + (f" Read its frames before you start: `{sheet}`." if sheet and sheet.exists() else ""))
+        return text
+
     seed_lines = "\n".join(
-        f"- **Worker {s['worker']}** — truth: {s['truth']} | format: `{s['format']['id']}` ({s['format'].get('how', '')}) "
+        f"- **Worker {s['worker']}** — truth: {s['truth']} | format: {direction(s['format'])} "
         f"| constraint: {s['constraint']}" for s in seeds)
     (task_dir / "task.md").write_text(TASK_MD.format(
         product=task.get("product", slug), category=task.get("category", ""), audience=task.get("audience", ""),

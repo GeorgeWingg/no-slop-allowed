@@ -420,9 +420,14 @@ Return JSON:
   "own_ads": [{{"title": "", "source": "url or notes", "comparable": false, "first_second": "", "structure": "", "sound": "", "text_and_voice": "", "ending": ""}}],
   "ad_grammar": ["3 to 6 rules an ad must follow to feel like this brand made it, drawn from its own ads"],
   "sound": ["what this brand's ads sound like: music or none, what kind, product sounds, voice"],
+  "copy_bank": ["10 to 16 short lines copied WORD FOR WORD from the page text or the brand's own ads and notes: headlines, labels, taglines, calls to action. Keep the exact case and punctuation. No paraphrase, nothing you wrote."],
+  "music_picks": [{{"id": "a track id from the music bank below", "why": "one line"}}],
   "footprint": "strong | some | none"
 }}
-Give 4 to 6 truths, most distinctive first."""
+Give 4 to 6 truths, most distinctive first.
+
+MUSIC BANK (real, licensed tracks; pick the 3 that fit how this brand's ads sound, best first; [] if the bank is empty):
+{music_bank}"""
 
 
 def brand_notes(brief: dict, repo_root: Path, limit: int = 12000) -> str:
@@ -482,6 +487,12 @@ def brand_md(task: dict) -> str:
         lines += ["", "## How this brand's own ads are built"] + [f"- {x}" for x in task["ad_grammar"]]
     if task.get("sound"):
         lines += ["", "## Sound"] + [f"- {x}" for x in task["sound"]]
+    if task.get("music_picks"):
+        lines += ["", "## Music (real tracks from the team's bank, picked for this brand: `tk.music(id, seconds)`)"]
+        lines += [f"- `{m['id']}`: {m.get('why', '')}" for m in task["music_picks"]]
+    if task.get("copy_bank"):
+        lines += ["", "## The brand's own copy (word for word; the only lines allowed on screen besides the product name)"]
+        lines += [f"- {x}" for x in task["copy_bank"]]
     for ad in task.get("own_ads", []):
         tag = " (comparable product, not this brand)" if ad.get("comparable") else ""
         lines += ["", f"### {ad.get('title', 'ad')}{tag}", f"- First second: {ad.get('first_second', '')}",
@@ -505,6 +516,12 @@ def research(brief: dict, log, deadline, pack: Path | None = None, repo_root: Pa
         tiers.append("team notes")
 
     fmt = dict(name=brief["name"], brief=brief["text"], url=brief["url"], toolkit_fonts=", ".join(TOOLKIT_FONTS))
+    music_dir = repo_root / "Music"
+    bank = []
+    if (music_dir / "tracks.json").exists():
+        bank = [{k: t.get(k) for k in ("id", "genre", "mood", "energy", "archetype", "duration_seconds")}
+                for t in json.loads((music_dir / "tracks.json").read_text()).get("tracks", [])
+                if (music_dir / t.get("file_path", "")).is_file()]
     can_look = bool(got["screenshot"] or got["candidates"])
     look_prompt = (LOOK_PROMPT.format(
         **fmt, clean_note=("\n- site_clean.png: the same page re-rendered with cookie banners and pop-ups hidden. Its layout can "
@@ -515,7 +532,8 @@ def research(brief: dict, log, deadline, pack: Path | None = None, repo_root: Pa
     dig_prompt = DIG_PROMPT.format(
         brief=brief["text"],
         page_block=f"TEXT OF {brief['url']}:\n{got['text']}" if got["text"] else "The brief's page gave no text. Search for the product.",
-        notes_block=f"OUR TEAM'S NOTES ON THIS BRAND AND ITS ADS (trust these; source = notes):\n{notes}" if notes else "")
+        notes_block=f"OUR TEAM'S NOTES ON THIS BRAND AND ITS ADS (trust these; source = notes):\n{notes}" if notes else "",
+        music_bank=json.dumps(bank, ensure_ascii=False))
     budget = max(60, deadline.left() - 15)
     with ThreadPoolExecutor(2) as pool:
         look_f = pool.submit(agent, look_prompt, system=LOOK_SYSTEM, tools="Read" if can_look else "WebSearch",
@@ -535,8 +553,13 @@ def research(brief: dict, log, deadline, pack: Path | None = None, repo_root: Pa
 
     task.setdefault("product", brief["name"])
     for key, default in (("category", ""), ("audience", ""), ("must_see", brief["name"]), ("avoid", []), ("tone", ""),
-                         ("own_ads", []), ("ad_grammar", []), ("sound", [])):
+                         ("own_ads", []), ("ad_grammar", []), ("sound", []), ("copy_bank", []), ("music_picks", [])):
         task.setdefault(key, default)
+    known = {t["id"] for t in bank}
+    task["music_picks"] = [m for m in task["music_picks"] if isinstance(m, dict) and m.get("id") in known]
+    if bank and not task["music_picks"]:
+        task["music_picks"] = [{"id": bank[0]["id"], "why": "fallback: the dig agent picked nothing usable"}]
+    task["music_dir"] = str(music_dir)
     if not task.get("truths"):
         task["truths"] = [{"id": "t1", "truth": brief["text"].splitlines()[-1], "source": "brief", "showable_as": ""}]
     for i, t in enumerate(task["truths"], 1):

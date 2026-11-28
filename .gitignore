@@ -18,3 +18,12 @@ outputs/*/agsci.log
 outputs/*/rerender/
 outputs/_previews/
 outputs/_research/
+
+# Reference ads: keep the videos local, share the breakdowns
+references/*.mp4
+references/*.mov
+references/*.webm
+references/*.mkv
+references/*.m4v
+references/.fetched
+references/breakdowns/events.jsonl
