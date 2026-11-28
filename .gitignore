@@ -11,3 +11,7 @@ dist/
 build/
 *.log
 *.tmp
+
+# generated audio and previews from music tests
+outputs/music-test/
+outputs/.cache/
