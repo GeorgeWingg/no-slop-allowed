@@ -163,7 +163,7 @@ def run_root_from(events: list[dict], start: dict) -> Path | None:
 
 sys.path.insert(0, str(REPO))
 COMPUTE = {3: "low", 6: "medium", 12: "high"}  # agents -> run.py --compute
-TEAM = {"claude:sonnet", "claude:opus", "claude:haiku", "antigravity"}  # harness[:model] that run.py --agents accepts
+TEAM = {"claude:sonnet", "claude:opus", "antigravity"}  # harness[:model] that run.py --agents accepts
 INBOX = REPO / "references" / "inbox"
 _launch_lock = threading.Lock()
 
