@@ -27,3 +27,7 @@ references/*.mkv
 references/*.m4v
 references/.fetched
 references/breakdowns/events.jsonl
+
+# Videos go to the hackathon portal, not Git
+outputs/*/final.mp4
+outputs/*/takes/*.mp4
