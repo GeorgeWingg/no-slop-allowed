@@ -32,7 +32,7 @@ def beats_from_bpm(bpm: float, bars: int, beats_per_bar: int = 4) -> list[float]
     return [round(i * beat, 3) for i in range(total_beats + 1)]
 
 
-def _font() -> Path:
+def find_font() -> Path:
     for candidate in FONT_CANDIDATES:
         if candidate.exists():
             return candidate
@@ -83,7 +83,7 @@ def assemble(
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         font = work / "font.ttf"
-        font.write_bytes(_font().read_bytes())
+        font.write_bytes(find_font().read_bytes())
 
         text_files: list[Path] = []
         text_filters: list[str] = []
