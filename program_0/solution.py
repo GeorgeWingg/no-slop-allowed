@@ -25,7 +25,8 @@ if str(ROOT) not in sys.path:
 from tools import assemble, checks, falclient  # noqa: E402
 
 FFMPEG = shutil.which("ffmpeg")
-SLOT_SECONDS = 1.4
+SLOT_SECONDS = 2.5
+ANIMATE_SECONDS = 5.0  # Seedance's shortest render; assembly cuts it down
 
 COLORS = ["#455a64", "#6d4c41", "#00695c", "#4527a0", "#33691e", "#8e24aa"]
 MOTIONS = [
@@ -196,13 +197,13 @@ def solution(
     *,
     draft: bool = True,
     dry_run: bool = False,
-    shot_count: int = 6,
+    shot_count: int = 4,
     music: bool = False,
 ) -> dict:
     brief_path = Path(brief_path)
     if not brief_path.is_absolute():
         brief_path = ROOT / brief_path
-    out_dir = Path(out_dir)
+    out_dir = Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     work = out_dir / "work"
     work.mkdir(exist_ok=True)
@@ -230,6 +231,7 @@ def solution(
 
     stills: list[Path] = []
     clips: list[Path] = []
+    fallbacks = 0
     for shot in plan:
         still = work / f"shot{shot['index']}.png"
         clip = work / f"shot{shot['index']}.mp4"
@@ -242,26 +244,55 @@ def solution(
             _dry_clip(still, clip, shot["seconds"])
             _step(steps, f"animate-{shot['index']}", prompt=shot["motion"], outputs={"path": _rel(clip)}, ms=(time.time() - tick) * 1000)
         else:
-            result = falclient.still(shot["still"], still, slot="still_fast" if draft else "still")
-            _step(
-                steps, f"still-{shot['index']}", model=result.model, prompt=shot["still"],
-                tool_calls=[{"tool": "fal.still", "arguments": {"slot": "still_fast" if draft else "still"},
-                             "result": result.as_dict()}],
-                outputs={"path": _rel(still)}, ms=result.latency_ms,
-            )
+            try:
+                result = falclient.still(shot["still"], still, slot="still_fast" if draft else "still")
+                _step(
+                    steps, f"still-{shot['index']}", model=result.model, prompt=shot["still"],
+                    tool_calls=[{"tool": "fal.still", "arguments": {"slot": "still_fast" if draft else "still"},
+                                 "result": result.as_dict()}],
+                    outputs={"path": _rel(still)}, ms=result.latency_ms,
+                )
+                have_still = True
+            except falclient.FalError as exc:
+                have_still = False
+                _dry_still(shot, still, work)
+                fallbacks += 1
+                _step(
+                    steps, f"still-{shot['index']}", model="ffmpeg-placeholder",
+                    inputs={"error": str(exc)[:220]}, prompt=shot["still"],
+                    outputs={"path": _rel(still), "fallback": True}, ms=(time.time() - tick) * 1000,
+                )
+
             tick = time.time()
-            moved = falclient.animate(
-                shot["motion"], still, clip,
-                slot="i2v_draft" if draft else "i2v_final",
-                seconds=shot["seconds"],
-            )
-            _step(
-                steps, f"animate-{shot['index']}", model=moved.model, prompt=shot["motion"],
-                tool_calls=[{"tool": "fal.animate", "arguments": {"slot": "i2v_draft" if draft else "i2v_final",
-                                                                   "seconds": shot["seconds"]},
-                             "result": moved.as_dict()}],
-                outputs={"path": _rel(clip)}, ms=moved.latency_ms,
-            )
+            if have_still:
+                try:
+                    moved = falclient.animate(
+                        shot["motion"], still, clip,
+                        slot="i2v_draft" if draft else "i2v_final",
+                        seconds=ANIMATE_SECONDS,
+                    )
+                    _step(
+                        steps, f"animate-{shot['index']}", model=moved.model, prompt=shot["motion"],
+                        tool_calls=[{"tool": "fal.animate", "arguments": {"slot": "i2v_draft" if draft else "i2v_final",
+                                                                           "seconds": ANIMATE_SECONDS},
+                                     "result": moved.as_dict()}],
+                        outputs={"path": _rel(clip)}, ms=moved.latency_ms,
+                    )
+                except falclient.FalError as exc:
+                    _dry_clip(still, clip, shot["seconds"])
+                    fallbacks += 1
+                    _step(
+                        steps, f"animate-{shot['index']}", model="ffmpeg-held-still",
+                        inputs={"error": str(exc)[:220]}, prompt=shot["motion"],
+                        outputs={"path": _rel(clip), "fallback": True}, ms=(time.time() - tick) * 1000,
+                    )
+            else:
+                _dry_clip(still, clip, shot["seconds"])
+                _step(
+                    steps, f"animate-{shot['index']}", model="ffmpeg-held-still",
+                    prompt=shot["motion"], outputs={"path": _rel(clip), "fallback": True},
+                    ms=(time.time() - tick) * 1000,
+                )
 
         stills.append(still)
         clips.append(clip)
@@ -306,6 +337,7 @@ def solution(
         "task_source": task_source,
         "concept": concept["id"],
         "dry_run": dry_run,
+        "fallbacks": fallbacks,
         "gates": [gate.as_dict() for gate in gates],
         "duration_ms": int((time.time() - started) * 1000),
     }
@@ -320,12 +352,17 @@ def main() -> int:
     parser.add_argument("--out", help="output directory (default: outputs/<brief stem>)")
     parser.add_argument("--dry-run", action="store_true", help="render placeholders locally, no fal calls")
     parser.add_argument("--final", action="store_true", help="720p final settings instead of drafts")
-    parser.add_argument("--shots", type=int, default=6)
+    parser.add_argument("--shots", type=int, default=4)
     parser.add_argument("--music", action="store_true", help="generate a music bed with fal")
     args = parser.parse_args()
 
     brief = Path(args.brief)
-    out_dir = Path(args.out) if args.out else ROOT / "outputs" / brief.stem
+    if args.out:
+        out_dir = Path(args.out)
+    elif args.dry_run:
+        out_dir = ROOT / "outputs" / "dry" / brief.stem
+    else:
+        out_dir = ROOT / "outputs" / brief.stem
     trace = solution(brief, out_dir, draft=not args.final, dry_run=args.dry_run, shot_count=args.shots, music=args.music)
 
     passed = all(gate["passed"] for gate in trace["gates"])
