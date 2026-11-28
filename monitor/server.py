@@ -551,5 +551,12 @@ if __name__ == "__main__":
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8799)))
     ap.add_argument("--host", default="127.0.0.1")
     a = ap.parse_args()
+    try:
+        httpd = ThreadingHTTPServer((a.host, a.port), Handler)
+    except OSError as exc:
+        if exc.errno == 48:  # EADDRINUSE on macOS
+            raise SystemExit(f"Port {a.port} is taken. If the monitor is already running, open http://{a.host}:{a.port}; "
+                             f"otherwise pass --port to use another one.")
+        raise
     print(f"Lightbulb Labs monitor on http://{a.host}:{a.port}", flush=True)
-    ThreadingHTTPServer((a.host, a.port), Handler).serve_forever()
+    httpd.serve_forever()
