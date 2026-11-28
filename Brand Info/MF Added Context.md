@@ -1,0 +1,7 @@
+Flavour / function as a colour system — one saturated background per SKU, no copy needed, an AI system can generate that reliably from a flavour list. Mascot bookends — open and close on the same line drawing, chaos in the middle still feels branded. One impossible escalation — deadpan set-up, one rule broken, aftermath shot. Mock-serious narration over ordinary footage — serious voice + ducks + coffee is instant comedy, and cheap to generate. Product-as-portal — a glowing pink AR portal containing the carton, one portal, one colour, one product.
+
+And the bigger lesson: creator voice beats brand voice here. The best-performing video, 1,219 likes, was co-authored by creators; the most official, 44 likes, was the weakest. The system should have a "creator" parameter, not just a brand guideline. And don't assume YouTube — Minor Figures' best work is vertical, social-first, creator-led, and a system that only searches YouTube will miss the brand entirely.
+
+One useful bridge back to Teenage Engineering: Dairy Disloyalty's grand prize was a customised TE OB-4. Both brands use play, restraint and community — TE with luxury objects, Minor Figures with humble ones.
+
+Caveats, plainly: durations for all three Reels weren't verified, the exact courtyard dialogue in video 2 wasn't in the accessible text, and there's a flavour discrepancy in video 1 — Pineapple in the reel summary versus Turmeric in the official Hyper Oat range of Berry, Matcha, Mango and Turmeric.
