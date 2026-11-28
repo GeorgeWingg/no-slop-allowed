@@ -144,11 +144,13 @@ header { display: flex; align-items: center; gap: 20px; padding: 0 18px; height:
 body.nothreads header { padding-left: 58px; }
 .mark { font-weight: 600; font-size: 16px; white-space: nowrap; }
 .runs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
-.clock { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; }
+.clock { display: flex; align-items: center; gap: 14px; white-space: nowrap; min-width: 0; }
+.clock > div:last-child { display: flex; align-items: baseline; gap: 6px; }
 .clock .t { font: 700 40px/1 var(--num); font-variant-numeric: tabular-nums; }
 .clock .of { font: 700 22px/1 var(--num); color: var(--soft); }
 .clock.over .t { color: var(--cut); }
-.status { white-space: normal; line-height: 1.25; text-align: right; max-width: 46ch; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.status { line-height: 1.3; text-align: right; max-width: 52ch; min-width: 0; }
+.status, .status small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .status small { display: block; color: var(--soft); font-size: 12px; }
 
 /* ---------- main: tree + inspector ---------- */
@@ -198,7 +200,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) var(--insp, 480px); 
 .ver.pending.on { border-color: var(--bulb); color: #6B5300; }
 
 /* inspector */
-#insp { background: var(--paper); border-left: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 0 auto auto minmax(260px, 1fr); min-height: 0; min-width: 0; position: relative; overflow-x: hidden; overflow-y: auto; }
+#insp { background: var(--paper); border-left: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 0 auto auto minmax(260px, 1fr);
+  grid-template-areas: "player" "gripy" "bar" "note" "tabs"; min-height: 0; min-width: 0; position: relative; overflow-x: hidden; overflow-y: auto; }
 /* drag the panel's left edge to change its width, and the edge under the video to change the video's height */
 .grip { position: absolute; z-index: 7; touch-action: none; }
 .grip::after { content: ""; position: absolute; background: var(--ink); opacity: 0; transition: opacity .12s; }
@@ -206,7 +209,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) var(--insp, 480px); 
 .grip:focus-visible { outline: none; }
 #gripx { left: 0; top: 0; bottom: 0; width: 9px; cursor: col-resize; }
 #gripx::after { left: 0; top: 0; bottom: 0; width: 2px; }
-.gripy-row { position: relative; height: 0; }
+.gripy-row { position: relative; height: 0; grid-area: gripy; }
+#player { grid-area: player; } #bar { grid-area: bar; } #addnote { grid-area: note; } .tabsw { grid-area: tabs; }
 #gripy { left: 0; right: 0; top: -5px; height: 10px; cursor: row-resize; }
 #gripy::after { top: 4px; left: 0; right: 0; height: 2px; background: var(--paper); }
 body.resizing { user-select: none; -webkit-user-select: none; }
@@ -292,6 +296,41 @@ ul.plain { margin: 0 0 8px; padding-left: 18px; } ul.plain li { margin-bottom: 4
 details { border-top: 1px solid var(--rule); padding: 6px 0; } summary { cursor: pointer; color: var(--soft); }
 details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Menlo, monospace; margin: 6px 0 0; max-height: 260px; overflow: auto; }
 .mem { padding: 8px 0; border-top: 1px solid var(--rule); }
+/* research, step by step */
+.rs { list-style: none; margin: 0; padding: 0; }
+.rs-step { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 0 0 16px; position: relative; }
+.rs-step::before { content: ""; position: absolute; left: 6px; top: 16px; bottom: 0; border-left: 1.5px solid #CDD2CD; }
+.rs-step:last-child::before { display: none; }
+.rs-dot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #AEB5B0; background: var(--paper); margin-top: 3px; position: relative; z-index: 1; }
+.rs-step.done .rs-dot { background: var(--ink); border-color: var(--ink); }
+.rs-step.fail .rs-dot { background: var(--cut); border-color: var(--cut); }
+.rs-step.now .rs-dot { border-color: var(--ink); background: var(--bulb); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(245,194,17,.25); } }
+.rs-step.wait { color: var(--soft); }
+.rs-h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.rs-h .num { color: var(--soft); font-size: 13px; }
+.rs-step p { margin: 4px 0 0; } .rs-step .soft, .soft { color: var(--soft); }
+.rs-step small { color: var(--soft); font-size: 12px; }
+.rs-step ul.plain { margin: 6px 0 0; padding-left: 18px; } .rs-step li { margin: 3px 0; }
+.rs-pics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: flex-end; }
+.rs-pics img { height: 64px; width: auto; max-width: 110px; object-fit: cover; border-radius: 3px; background: #fff; display: block; }
+.rs-pics img.site { height: 96px; max-width: 160px; object-fit: cover; object-position: top; border: 1px solid var(--rule); }
+.rs-pics .more { color: var(--soft); font-size: 13px; }
+.rs.big .rs-pics img { height: 84px; max-width: 140px; } .rs.big .rs-pics img.site { height: 140px; max-width: 220px; }
+#rsview { position: absolute; inset: 0; overflow-y: auto; z-index: 8; background: var(--table); cursor: default; user-select: text; -webkit-user-select: text; }
+#rsview[hidden] { display: none; }
+#rsview .wrap { max-width: 680px; margin: 0 auto; padding: 28px 24px 40px; }
+#rsview h1 { font: 600 22px/1.25 var(--text); margin: 0 0 4px; } #rsview .lede { color: var(--soft); margin: 0 0 22px; }
+/* the agent's trace: each call with what it was for, how long it took, and whether it is still going */
+.trace-now { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: #fff; border: 1px solid var(--rule); border-radius: 6px; margin-bottom: 8px; }
+.trace-now b { font-weight: 600; }
+.feed .row { display: grid; grid-template-columns: 40px 92px minmax(0, 1fr) 44px; gap: 8px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--rule); font-size: 13px; }
+.feed .row .ts, .feed .row .dur { font-family: var(--num); color: var(--soft); font-size: 13px; }
+.feed .row .dur { text-align: right; } .feed .row .dur.on { color: #6B5300; font-weight: 700; } .feed .row.err .dur { color: var(--cut); }
+.feed .row .what { font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed .row .tx { overflow-wrap: anywhere; color: #3C4240; font-family: ui-monospace, Menlo, monospace; font-size: 12px; white-space: pre-wrap; max-height: 5.2em; overflow: hidden; }
+.feed .say { padding: 8px 0 6px; border-top: 1px solid var(--rule); white-space: pre-wrap; overflow-wrap: anywhere; }
+.feed .say .ts { font-family: var(--num); color: var(--soft); margin-right: 6px; }
 
 /* ---------- run timeline: time of day across the whole run, one row per agent ---------- */
 #tlwrap { border-top: 1px solid var(--rule); background: var(--paper); }
@@ -393,6 +432,7 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
   <section id="treebox" aria-label="Idea tree. Drag to pan, scroll or pinch to zoom.">
     <div class="canvas-ctl"><button data-zoom="out" aria-label="Zoom out">−</button><span class="z" id="zoomv">100%</span><button data-zoom="in" aria-label="Zoom in">+</button><button data-zoom="fit" id="fitbtn" title="Fit the whole tree (F)">Fit</button></div>
     <div id="tree"></div>
+    <div id="rsview" hidden></div>
   </section>
   <section id="insp" aria-label="Inspector">
     <div class="grip" id="gripx" role="separator" aria-orientation="vertical" aria-label="Resize the panel" tabindex="0" title="Drag to resize. Double-click to reset."></div>
@@ -531,7 +571,7 @@ function renderClock() {
   let line, sub, big, of = "";
   if (ui.lost) { line = "Lost connection to the monitor"; sub = `Last update ${mmss((Date.now() - ui.fetched) / 1000)} ago. Start monitor/server.py again.`; big = mmss(el); }
   else if (st.status === "running") {
-    if (stage === "research") { line = "Researching the brand"; sub = "Reading the site, finding real product photos and the brand's own ads"; }
+    if (stage === "research") { line = "Researching the brand"; sub = "Reading the site and the brand's own ads"; }
     else if (stage === "task") { line = "Giving each agent a starting point"; sub = "A format, a product truth and one rule each"; }
     else if (stage === "collect") { line = "Picking the final cut"; sub = bestLine || "From every cut that passed the checks"; }
     else if (stage === "audio") { line = bestLine ? bestLine.replace("Best so far", "Final cut") : "Final cut chosen"; sub = "Gemini is listening to it and reworking the sound. It is kept only if it scores higher"; }
@@ -544,6 +584,8 @@ function renderClock() {
     sub = `${judged.length} cuts judged by ${st.workers.length} agents` + (st.cost && st.cost.usd ? `, $${st.cost.usd.toFixed(2)} of model time` : "");
     big = mmss(el); of = limit ? `of ${mmss(limit)}` : "";
   } else { line = "Stopped before it finished"; sub = bestLine ? `${bestLine}. No agent has written anything for over two minutes` : "No agent has written anything for over two minutes"; big = mmss(el); of = limit ? `of ${mmss(limit)}` : ""; }
+  const dead = (st.team || []).filter((t) => t.error);  // loops of the team that crashed before their agents started
+  if (dead.length && st.status !== "done") { sub = `${dead.map((t) => MODEL_NAME[t.model ? `${t.agent}:${t.model}` : t.agent] || t.agent).join(" and ")} failed to start. ${sub}`; }
   $("clock").className = "clock" + (over && st.status === "running" ? " over" : "");
   put($("clock"), `<div class="status">${esc(line)}<small>${esc(sub)}</small></div><div title="${limit ? `This run's time limit is ${mmss(limit)}. When it runs out the agents stop and the best cut so far is used.` : ""}"><span class="t">${big}</span>${of ? ` <span class="of">${of}</span>` : ""}</div>`);
 }
@@ -739,7 +781,14 @@ function buildTree(st) {
   const height = Math.max(...Object.values(pos).map((p) => p.y + p.h));
   return { nodes, pos, width: width.root, height };
 }
+function renderResearchView() {
+  const st = ui.st, el = $("rsview");
+  const before = st && !st.workers.length && st.status === "running";
+  if (el.hidden === before) el.hidden = !before;
+  if (before) put(el, `<div class="wrap"><h1>Researching ${esc(shortName(st.product))}</h1><p class="lede">Before any agent starts, the run reads the brand's page, studies how it looks, digs for facts a camera could show, and gives each agent its own starting point.</p>${researchHtml(st, true)}</div>`);
+}
 function renderTree() {
+  renderResearchView();
   const st = ui.st, { nodes, pos, width, height } = buildTree(st);
   let edges = "", html = "";
   for (const n of Object.values(nodes)) for (const k of n.kids) {
@@ -1000,8 +1049,17 @@ function renderTabs() {
     const idea = sel ? sel.idea : c && w ? w.ideas.find((i) => i.dir === c.idea) : null;
     const path = (idea && idea.agent_log) || (w && (w.active_log || [...w.ideas].reverse().map((i) => i.agent_log).find(Boolean)));
     if (path && (ui.log.path !== path || (w && !w.finished && Date.now() - (ui.log.at || 0) > 5000))) loadLog(path);
-    h = path ? `<p>Everything agent ${w ? w.index : ""} said and ran${idea ? " while making this idea" : ""}, newest last.</p><div class="feed">` + (ui.log.path === path ? ui.log.items : []).map((i) =>
-      `<div class="it ${i.kind}"><span class="ts">${i.ts ? mmss(i.ts - st.t0) : ""}</span>${i.kind === "tool" ? `${esc(i.tool)}: ` : ""}${esc(i.text)}</div>`).join("") + `</div>` : `<p>${w ? `Agent ${w.index} has not started writing a log yet.` : "Pick an agent or an idea in the tree."}</p>`;
+    const items = ui.log.path === path ? ui.log.items : [], live = w && !w.finished && !w.stalled && st.status === "running";
+    const d = w ? doingNow(w) : null, lastAt = items.length ? items[items.length - 1].ts : null;
+    const now = live && d ? `<div class="trace-now"><span class="rs-dot" style="background:var(--bulb);border-color:var(--ink);margin:0;animation:pulse 1.2s ease-in-out infinite"></span><span><b>Now:</b> ${esc(d.text)}</span></div>
+      <p class="soft" style="font-size:12px">The log comes in blocks, so the newest lines can trail the agent by up to a minute${lastAt ? `. Last line written ${mmss((Date.now() / 1000) - lastAt)} ago` : ""}.</p>` : "";
+    h = path ? now + `<div class="feed">` + items.map((i) => {
+      const ts = `<span class="ts">${i.ts ? mmss(i.ts - st.t0) : ""}</span>`;
+      if (i.kind !== "tool") return `<div class="say">${ts}${esc(i.text)}</div>`;
+      const running = !i.done && live, dur = i.done ? `${Math.max(0, Math.round(i.done - i.ts))}s` : running ? "now" : "";
+      const label = (KIND[i.what] || nice(i.what || i.tool)) + (i.v && ["code", "render", "judge"].includes(i.what) ? " v" + i.v : "");
+      return `<div class="row ${i.error ? "err" : ""}">${ts}<span class="what k-${esc(i.what || "look")}" title="${esc(i.tool)}">${esc(label)}</span><span class="tx" title="${esc(i.text)}">${esc(i.text)}</span><span class="dur ${running ? "on" : ""}">${i.error ? "failed" : dur}</span></div>`;
+    }).join("") + `</div>` : `<p>${w ? `Agent ${w.index} has not started writing a log yet.` : "Pick an agent or an idea in the tree."}</p>`;
   } else if (ui.tab === "Code") {
     if (c && c.source && (ui.code.path !== c.source || (c.phase !== "judged" && Date.now() - (ui.code.at || 0) > 5000))) loadCode(c.source);
     h = c && c.source ? `<p>The program that renders this cut. <a href="${file(c.source)}" target="_blank">Open the file</a></p><pre class="code">${esc(ui.code.path === c.source && ui.code.text ? ui.code.text : "Loading")}</pre>` : `<p>Pick a version to read its program.</p>`;
@@ -1068,9 +1126,41 @@ function ideaHtml(w, idea) {
   for (const [k, v] of Object.entries(idea.bundle || {})) if (v != null && k !== "idea_id" && k !== "title") h += `<details><summary>${esc(nice(k))}</summary><pre>${esc(typeof v === "string" ? v : JSON.stringify(v, null, 1))}</pre></details>`;
   return h;
 }
+const plain = (t) => String(t || "").replace(/```[a-z]*\n?[\s\S]*?(```|$)/g, "").replace(/\*\*/g, "")
+  .replace(/[^.\n]*\bJSON\b[^.\n]*\.?/g, "").replace(/\s*(Some )?things to (know|note)[^\n]*:\s*$/gim, "").replace(/[ \t]+\n/g, "\n").trim();  // the agent's own words, without its notes about its output format
+function researchHtml(st, big) {
+  const r = st.research || {}, el = elapsedNow(), stage = (st.stages.filter((s) => s.end == null).pop() || {}).name;
+  const agentsOn = st.stages.some((s) => s.name === "investigate");
+  const step = (state, title, when, body) => `<li class="rs-step ${state}"><span class="rs-dot" aria-hidden="true"></span><div><div class="rs-h"><b>${title}</b><span class="num">${when}</span></div>${body || ""}</div></li>`;
+  const took = (a, b) => (a != null && b != null ? mmss(b - a) : "");
+  const going = (a) => (a != null ? `for ${mmss(el - a)}` : "");
+  const g = r.gather, gr = (g && g.result) || {};
+  let h = `<ol class="rs ${big ? "big" : ""}">`;
+  // 1 read the page
+  h += step(g ? (gr.ok ? "done" : "fail") : stage === "research" ? "now" : "wait", "Read the brand's page", g ? took(r.start, g.t) : stage === "research" ? going(r.start) : "",
+    g ? `<p>${gr.ok ? `${gr.text_chars || 0} characters of text, ${gr.images_found || 0} pictures found, ${gr.images_kept || 0} kept${(gr.fonts || []).length ? `, fonts ${esc(gr.fonts.join(", "))}` : ""}` : esc(gr.why || "The page could not be read")}</p>` +
+      `<div class="rs-pics">${r.site ? `<a href="${file(r.site)}" target="_blank"><img class="site" src="${file(r.site)}" alt="The brand's page"></a>` : ""}${r.pictures.slice(0, big ? 10 : 6).map((p) => `<img src="${file(p)}" alt="" loading="lazy">`).join("")}${r.picture_count > (big ? 10 : 6) ? `<span class="more">+${r.picture_count - (big ? 10 : 6)}</span>` : ""}</div>` : "");
+  // 2 and 3 run side by side once the page is read
+  const look = r.look, dig = r.dig, gt = g ? g.t : null;
+  h += step(look ? (look.error ? "fail" : "done") : g && stage === "research" ? "now" : "wait", "Studied how the brand looks", look ? took(gt, look.t) : g && stage === "research" ? going(gt) : "",
+    look ? `<p>${esc(plain(look.output).split("\n").filter(Boolean)[0] || "")}</p>` + (r.assets.length ? `<div class="rs-pics">${r.assets.map((p) => `<img src="${file(p)}" alt="" loading="lazy">`).join("")}</div><small>The real product photos it picked for the agents</small>` : "")
+      : g ? `<p class="soft">Claude is reading the page screenshot and every picture, writing down the colours, type and how the brand frames its product.</p>` : "");
+  const truths = ((st.task || {}).truths || []);
+  h += step(dig ? (dig.error ? "fail" : "done") : g && stage === "research" ? "now" : "wait", "Dug for product truths and the brand's own ads", dig ? took(gt, dig.t) : g && stage === "research" ? going(gt) : "",
+    dig ? (truths.length ? `<ul class="plain">${truths.slice(0, big ? 6 : 4).map((t) => `<li>${esc(t.truth)}</li>`).join("")}</ul>` : `<p>${esc(plain(dig.output).slice(0, 300))}</p>`)
+      : g ? `<p class="soft">Claude is searching the web for facts a camera could show, and for how the brand's own ads are built.</p>` : "");
+  // 4 the pack, 5 the starting points
+  h += step(r.built ? "done" : "wait", "Wrote the brand pack", r.built ? took(r.start, r.built.t) + " in all" : "", r.built ? `<p>${esc(nice(String(r.built.reason || "").replace(/^tiers: /, "Built from: ")))}</p>` : "");
+  const seeds = st.seeds || [];
+  h += step(seeds.length ? "done" : stage === "task" ? "now" : "wait", "Gave each agent a starting point", "",
+    seeds.length ? `<ul class="plain">${seeds.map((x, i) => `<li><b>Agent ${i + 1}</b>${x.model || x.agent ? ` <span class="who">${esc(MODEL_NAME[x.model ? `${x.agent}:${x.model}` : x.agent] || "")}</span>` : ""}: ${esc(nice((x.format || {}).id))}. ${esc(x.constraint || "")}</li>`).join("")}</ul>` : "");
+  h += step(agentsOn ? "done" : "wait", "Agents start", "", "");
+  return h + `</ol>` + (r.notes && r.notes.length ? r.notes.map((n) => `<p class="soft">${esc(n)}</p>`).join("") : "");
+}
 function briefHtml(st) {
   const t = st.task || {}, b = st.brand;
   let h = "";
+  if (st.research && (st.research.gather || st.stages.some((x) => x.name === "research"))) h += `<h2>Research</h2>` + researchHtml(st, false);
   if (st.brief_text) h += `<h2>The brief as given</h2><p style="white-space:pre-wrap">${esc(st.brief_text)}</p>`;
   if (b && b.images.length) h += `<h2>Brand pack</h2><div class="shots">` + b.images.map((i) => `<a href="${file(i.path)}" target="_blank" title="${esc(i.name)}"><img src="${file(i.path)}" alt="${esc(i.name)}" loading="lazy"></a>`).join("") + `</div>`;
   if (b) h += b.notes.map((n) => `<details><summary>${esc(n.name)}</summary><pre>${esc(n.text)}</pre></details>`).join("");
@@ -1167,7 +1257,8 @@ function renderTimeline() {
 }
 function renderTlSum() {
   const st = ui.st; if (!st) return;
-  put($("tlsum"), st.workers.map((w) => { const d = doingNow(w); return `<b>Agent ${w.index}</b> <span class="${d.on ? "on" : ""}">${esc(d.text.charAt(0).toLowerCase() + d.text.slice(1))}</span>`; }).join(", "));
+  const dead = (st.team || []).filter((t) => t.error).map((t) => `<b>${esc(MODEL_NAME[t.model ? `${t.agent}:${t.model}` : t.agent] || t.agent)}</b> <span style="color:var(--cut)" title="${esc(t.error)}">failed to start</span>`);
+  put($("tlsum"), dead.concat(st.workers.map((w) => { const d = doingNow(w); return `<b>Agent ${w.index}</b> <span class="${d.on ? "on" : ""}">${esc(d.text.charAt(0).toLowerCase() + d.text.slice(1))}</span>`; })).join(", "));
 }
 function moveNow() {  // between polls, slide the now line and its label
   const st = ui.st; if (!st || st.status !== "running") return;

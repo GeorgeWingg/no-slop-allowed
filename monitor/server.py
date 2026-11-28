@@ -141,7 +141,7 @@ def run_roots_from(events: list[dict], start: dict) -> list[dict]:
                 name = re.search(r"agent\.name=(\S+)", cmd)
                 if rd:
                     agent = lp.get("agent") or (name.group(1) if name else "claude")
-                    loops.append({"root": FORK / rd.group(1) / agent, "agent": agent, "model": lp.get("model")})
+                    loops.append({"root": FORK / rd.group(1) / agent, "agent": agent, "model": lp.get("model"), "workers": lp.get("workers")})
             if loops:
                 return loops
             rd = inp.get("results_dir")
@@ -152,6 +152,20 @@ def run_roots_from(events: list[dict], start: dict) -> list[dict]:
                     agent = next((a for a in base.iterdir() if a.is_dir()), agent)
                 return [{"root": agent, "agent": start.get("agent") or "claude", "model": start.get("model")}]
     return []
+
+
+def loop_error(out_dir: Path, lp: dict) -> str | None:
+    """Why a loop of the team never started: the last exception line run.py's log has for it."""
+    tag = f"[{lp['agent']}:{lp.get('model') or 'default'}]"
+    last = None
+    try:
+        with (out_dir / "agsci.log").open(errors="replace") as f:
+            for line in f:
+                if line.startswith(tag) and re.search(r"(Error|Exception)\b.*:", line):
+                    last = line[len(tag):].strip()
+    except OSError:
+        return None
+    return last[:300] if last else None
 
 
 def run_root_from(events: list[dict], start: dict) -> Path | None:
@@ -376,12 +390,14 @@ def run_state(run_id: str) -> dict:
         "compute": {k: start.get(k) for k in ("compute", "workers", "rounds", "agent", "model", "seed")},
         "stages": stages, "task": task, "seeds": seeds, "research_log": research_log,
         "brand": brand_pack(out_dir) if out_dir else None,
+        "research": research_state(out_dir, events),
         "workers": workers, "cuts": cuts, "winner": winner_id, "winner_chosen": chosen, "decision": decision,
         "final": rel(out_dir / "final.mp4") if out_dir else None,
         "traces": rel(out_dir / "traces.json") if out_dir else None,
         "memory": [{k: m.get(k) for k in ("timestamp", "step", "idea_id", "summary", "evidence", "next_action")}
                    for lp in loops for m in jsonl(lp["root"] / "memory.jsonl")],
-        "team": [{"agent": lp["agent"], "model": lp["model"]} for lp in loops],
+        "team": [{"agent": lp["agent"], "model": lp["model"], "workers": lp.get("workers"), "started": lp["root"].is_dir(),
+                  "error": loop_error(out_dir, lp) if out_dir and not lp["root"].is_dir() else None} for lp in loops],
         "audio": next((slim_event(e) for e in reversed(events) if e.get("kind") == "decision" and str(e.get("action", "")).startswith("audio_pass")), None),
         "cost": cost, "run_root": rel(root) if root else None, "notes": human_notes(run_id),
     }
@@ -411,6 +427,39 @@ def brand_pack(out_dir: Path) -> dict | None:
         elif p.is_file() and p.suffix.lower() == ".md" and len(notes) < 4:
             notes.append({"name": p.name, "text": p.read_text(errors="replace")[:12000]})
     return {"images": images, "notes": notes, "data": load(d / "brand.json")}
+
+
+def research_state(out_dir: Path | None, events: list[dict]) -> dict:
+    """The research step as a short list of what it did, live: read the page, look at the brand, dig for truths
+    and the brand's own ads, write the brand pack, deal each agent a starting point."""
+    d = out_dir / "brand" if out_dir else None
+    def ev(kind, **match):
+        return next((e for e in events if e.get("kind") == kind and all(e.get(k) == v for k, v in match.items())), None)
+    def slim_call(e):
+        if not e:
+            return None
+        return {"t": e.get("t"), "ms": e.get("ms"), "usd": e.get("usd"), "error": e.get("error"),
+                "output": str(e.get("output") or "")[:1500]}
+    research_start = next((e.get("t") for e in events if e.get("kind") == "stage_start" and e.get("stage") == "research"), None)
+    gather = ev("tool_call", tool="gather")
+    pics = sorted(p for p in (d / "candidates").glob("*") if p.suffix.lower() in IMAGE_EXT and p.name != "contact.jpg") if d and (d / "candidates").is_dir() else []
+    assets = sorted(p for p in (d / "assets").glob("*") if p.suffix.lower() in IMAGE_EXT) if d and (d / "assets").is_dir() else []
+    clips = sorted((d / "clips").glob("*.mp4")) if d and (d / "clips").is_dir() else []
+    site = next((d / n for n in ("site_clean.png", "site.png") if d and (d / n).exists()), None)
+    built = ev("decision", id="brand_pack")
+    spec = next((e for e in events if e.get("kind") == "decision" and e.get("action") == "spec"), None)
+    return {
+        "start": research_start,
+        "spec": (spec or {}).get("spec"),
+        "gather": {"t": gather.get("t"), "ms": gather.get("ms"), "result": gather.get("result")} if gather else None,
+        "look": slim_call(ev("llm_call", role="look")), "dig": slim_call(ev("llm_call", role="dig")),
+        "built": {"t": built.get("t"), "reason": built.get("reason")} if built else None,
+        "notes": [e.get("text") for e in events if e.get("kind") == "note" and e.get("stage") in ("research", "setup")][-6:],
+        "site": rel(site) if site else None,
+        "contact": rel(d / "candidates" / "contact.jpg") if d and (d / "candidates" / "contact.jpg").exists() else None,
+        "pictures": [rel(p) for p in pics[:24]], "picture_count": len(pics),
+        "assets": [rel(p) for p in assets[:12]], "clips": [rel(p) for p in clips[:6]],
+    }
 
 
 # ---------- one worker (one coding agent's lane) ----------
@@ -803,7 +852,7 @@ def log_digest(path: Path, tail_bytes: int | None = None) -> list[dict]:
         raw = f.read().decode("utf-8", "replace")
     items = []
     for line in raw.splitlines():
-        if not line.startswith('{"type":"assistant"') and '"type":"assistant"' not in line[:60]:
+        if '"type":"assistant"' not in line[:200] and not line.startswith('{"type":"assistant"') and '"type":"assistant"' not in line[:60]:
             continue
         try:
             e = json.loads(line)
@@ -814,7 +863,22 @@ def log_digest(path: Path, tail_bytes: int | None = None) -> list[dict]:
             if block.get("type") == "text" and block.get("text", "").strip():
                 items.append({"ts": ts, "kind": "say", "text": block["text"].strip()[:3000]})
             elif block.get("type") == "tool_use":
-                items.append({"ts": ts, "kind": "tool", "tool": block.get("name"), "text": tool_line(block)})
+                what, v = classify({"tool": block.get("name"), "input": block.get("input") or {}})
+                items.append({"ts": ts, "kind": "tool", "tool": block.get("name"), "text": tool_line(block), "id": block.get("id"),
+                              "what": what, "v": v})
+    for line in raw.splitlines():  # when each call came back, and whether it failed
+        if '"tool_result"' not in line:
+            continue
+        try:
+            e = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        ts = epoch(e.get("timestamp"))
+        for block in (e.get("message") or {}).get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "tool_result":
+                for it in items:
+                    if it.get("id") == block.get("tool_use_id"):
+                        it["done"], it["error"] = ts, bool(block.get("is_error"))
     if len(_digest_cache) > 64:
         _digest_cache.clear()
     _digest_cache[key] = items
@@ -830,7 +894,7 @@ def tool_line(block: dict) -> str:
     for k in ("file_path", "path", "pattern", "skill", "description", "query"):
         if inp.get(k):
             v = str(inp[k])
-            for marker in ("/ideas/", "/_idea_generation/", "/claude/", "/no-slop-allowed/"):
+            for marker in ("/ideas/", "/_idea_generation/", "/claude/", "/brand/", "/no-slop-allowed/"):
                 if marker in v:
                     v = v.split(marker)[-1]
                     break
