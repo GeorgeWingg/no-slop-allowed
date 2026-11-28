@@ -23,11 +23,9 @@ TASK_MD = """# Goal
 - Rendering must finish in under 4 minutes. Evaluations take about a minute; set a bash timeout of at least 600000 ms when calling `evaluate.py`.
 
 ## The brand (researched before you started; this is the standard you are held to)
-The ad has to look and sound like **this brand made it**. Before you write a line, Read the reference sheet: `{reference}`
-(the brand's own page and its own product photos). The judge compares every frame of your cut against that sheet, and
-`brand_fit` is the heaviest criterion.
+The ad has to look and sound like **this brand made it**. {reference_rule}
 
-- **The product on screen is always a real photo** from `program_0/src/assets/` (`tk.asset(name)`, `tk.cutout`, `tk.put`, `tk.fill`). Never redraw the product, its screen or its labels in code. Animate the real photos: push in, pan across a macro, cut between them on the beat, light a screen by cutting from the off photo to the lit one.
+{product_rule}
 - Use the brand's exact colours and the type rules below. Nothing outside the palette.
 - Follow how the brand's own ads are built. Break one of its rules only on purpose, and say which in your idea.
 - Category: {category}. Who stops scrolling for it: {audience}.
@@ -69,6 +67,16 @@ Several agents are working on this brief separately, and they must not all make 
 - `brand_fit`: in `metrics.json` the judge's `brand_fit` score is 2 or 3, and the product on screen is a real photo from `assets/`, not drawn in code.
 - `evidence`: every evaluated candidate produces `metrics.json`, `correct.json` and rubric evidence.
 """
+
+
+REAL_PRODUCT = ("- **The product on screen is always a real photo** from `program_0/src/assets/` (`tk.asset(name)`, `tk.cutout`, "
+                "`tk.put`, `tk.fill`). Never redraw the product, its screen or its labels in code. Animate the real photos: push in, "
+                "pan across a macro, cut between them on the beat, light a screen by cutting from the off photo to the lit one.")
+NO_PRODUCT_PHOTOS = ("- **There are no photos of this product** (it has no page we could find; the look below is drawn from comparable "
+                     "brands). When `tk.fal_available()` is true, make the product once with `tk.fal_still` from a precise description "
+                     "built on the product truths, check the still by reading it, and reuse that one still in every shot so the "
+                     "product never changes shape. When it is false, do not fake a photo: show the product as one flat, exact "
+                     "graphic silhouette in the palette below and let sound and type carry the ad.")
 
 
 def make_seeds(task: dict, n: int, formats: list[dict], rng: random.Random) -> list[dict]:
@@ -118,8 +126,12 @@ def build_task_dir(task: dict, slug: str, workers: int, seed: int, fork_root: Pa
         f"| constraint: {s['constraint']}" for s in seeds)
     (task_dir / "task.md").write_text(TASK_MD.format(
         product=task.get("product", slug), category=task.get("category", ""), audience=task.get("audience", ""),
-        must_see=task.get("must_see", ""), brand_md=brand_md.strip() or "No brand pack was built; work from the brief.",
-        reference=reference if reference.exists() else "(no reference sheet was built)",
+        must_see=task.get("must_see", ""), product_rule=REAL_PRODUCT if task.get("assets") else NO_PRODUCT_PHOTOS,
+        brand_md=brand_md.strip() or "No brand pack was built; work from the brief.",
+        reference_rule=(f"Before you write a line, Read the reference sheet: `{reference}` (the brand's own page and its own "
+                        "product photos). The judge compares every frame of your cut against that sheet, and `brand_fit` is the "
+                        "heaviest criterion.") if reference.exists() else
+                       "There is no brand page to copy, so the style sheet below is the standard: commit to it completely.",
         avoid="\n".join(f"- {a}" for a in task.get("avoid", [])) or "- nothing specific",
         cliches="; ".join(CLICHES), seeds=seed_lines))
     return task_dir, seeds

@@ -73,6 +73,28 @@ def screenshot(url: str, out: Path, width: int = 1280, height: int = 2400, timeo
     return out if out.exists() and out.stat().st_size > 20_000 else None
 
 
+HIDE_OVERLAYS = """<style>
+[role=dialog],[role=alertdialog],[aria-modal=true],dialog,[id*=cookie i],[class*=cookie i],[id*=consent i],[class*=consent i],
+[id*=onetrust i],[class*=onetrust i],[id*=privacy i][class*=modal i],[class*=modal i],[class*=popup i],[id*=popup i],
+[class*=klaviyo i],[class*=newsletter i][class*=overlay i],[class*=overlay i][class*=fixed i],[class*=backdrop i]{display:none!important}
+html,body{overflow:visible!important;position:static!important}
+body,body>*,main,#__next,#root{filter:none!important;backdrop-filter:none!important;opacity:1!important}
+</style>"""
+
+
+def clean_screenshot(dom: str, url: str, out: Path, width: int = 1280, height: int = 2400) -> Path | None:
+    """The page again from its rendered DOM, with cookie banners and sign-up pop-ups hidden and scripts removed."""
+    page = re.sub(r"(?is)<script\b.*?</script>", "", dom)
+    head = f'<base href="{html.escape(url)}">{HIDE_OVERLAYS}'
+    page = re.sub(r"(?i)<head[^>]*>", lambda m: m.group(0) + head, page, count=1) if re.search(r"(?i)<head", page) else head + page
+    local = out.with_suffix(".clean.html")
+    local.write_text(page)
+    _chrome([f"--window-size={width},{height}", "--virtual-time-budget=6000", "--disable-web-security",
+             "--allow-file-access-from-files", f"--screenshot={out}", local.as_uri()], 40)
+    local.unlink(missing_ok=True)
+    return out if out.exists() and out.stat().st_size > 20_000 else None
+
+
 def dump_dom(url: str, timeout: float = 40) -> str:
     proc = _chrome(["--virtual-time-budget=9000", "--dump-dom", url], timeout)
     dom = proc.stdout if proc and len(proc.stdout) > 2000 else ""
@@ -244,6 +266,8 @@ def gather(brief: dict, pack: Path, log) -> dict:
         shot = pool.submit(screenshot, brief["url"], pack / "site.png")
         dom = pool.submit(dump_dom, brief["url"]).result()
         shot = shot.result()
+    clean = clean_screenshot(dom, brief["url"], pack / "site_clean.png") if dom else None
+    got["screenshot_clean"] = "site_clean.png" if clean else None
     if shot:
         im = Image.open(shot).convert("RGB")
         got["screenshot"] = "site.png"
@@ -316,7 +340,7 @@ LOOK_PROMPT = """PRODUCT: {name}
 BRIEF: {brief}
 
 In this directory:
-- site.png: a screenshot of the brand's page ({url}). Read it first.
+- site.png: a screenshot of the brand's page ({url}). Read it first.{clean_note}
 - candidates/contact.jpg: every picture found on the page, numbered. Read it second.
 - candidates/<file>: the pictures at full size. Read the few you think are the product itself, to check them.
 
@@ -349,7 +373,8 @@ Return JSON:
   }},
   "assets": [{{"n": 3, "name": "short_snake_case", "kind": "product | logo | detail | in_use", "shows": "what is in the picture",
                "background": "white | light grey | transparent | scene", "use_for": "what an ad should do with it"}}],
-  "logo": {{"n": null, "wordmark": "the brand name exactly as the brand writes it, with its case", "how_to_draw": "font, case, weight, colour, where it sits"}}
+  "logo": {{"n": null, "wordmark": "the brand name exactly as the brand writes it, with its case", "how_to_draw": "font, case, weight, colour, where it sits"}},
+  "page_shot": "site.png or site_clean.png: the one that shows the brand's page best, with no pop-up over it and the layout intact"
 }}"""
 
 LOOK_BLIND = """PRODUCT: {name}
@@ -418,9 +443,9 @@ def brand_notes(brief: dict, repo_root: Path, limit: int = 12000) -> str:
 
 # ---------- 3. pack ----------
 
-def reference_sheet(pack: Path, assets: list[dict]) -> Path | None:
+def reference_sheet(pack: Path, assets: list[dict], page_shot: str = "site.png") -> Path | None:
     """One picture for the judge: the brand's page beside its product photos."""
-    site = pack / "site.png"
+    site = pack / page_shot if (pack / page_shot).exists() else pack / "site.png"
     tiles = []
     if site.exists():
         im = Image.open(site).convert("RGB")
@@ -482,7 +507,9 @@ def research(brief: dict, log, deadline, pack: Path | None = None, repo_root: Pa
     fmt = dict(name=brief["name"], brief=brief["text"], url=brief["url"], toolkit_fonts=", ".join(TOOLKIT_FONTS))
     can_look = bool(got["screenshot"] or got["candidates"])
     look_prompt = (LOOK_PROMPT.format(
-        **fmt, site_palette=json.dumps(got["site_palette"]), fonts=", ".join(got["fonts"]) or "none found",
+        **fmt, clean_note=("\n- site_clean.png: the same page re-rendered with cookie banners and pop-ups hidden. Its layout can "
+                           "break. Read it too if site.png has a pop-up over it.") if got.get("screenshot_clean") else "",
+        site_palette=json.dumps(got["site_palette"]), fonts=", ".join(got["fonts"]) or "none found",
         candidates=json.dumps([{k: c[k] for k in ("n", "file", "width", "height", "alpha", "alt", "hint", "palette")}
                                for c in got["candidates"]])) if can_look else LOOK_BLIND.format(**fmt))
     dig_prompt = DIG_PROMPT.format(
@@ -558,7 +585,9 @@ def research(brief: dict, log, deadline, pack: Path | None = None, repo_root: Pa
                                                         "how_much": f"small hits only; measured from assets/{a['file']}"})
     task["research_tiers"] = tiers
     task["brand_pack"] = str(pack)
-    ref = reference_sheet(pack, assets)
+    shot = look.get("page_shot") if look.get("page_shot") in ("site.png", "site_clean.png") else "site.png"
+    task["page_shot"] = shot
+    ref = reference_sheet(pack, assets, shot)
     task["reference"] = ref.name if ref else None
     (pack / "brand.json").write_text(json.dumps(task, indent=2, ensure_ascii=False))
     (pack / "brand.md").write_text(brand_md(task))
