@@ -207,7 +207,7 @@ def start_run(body: dict) -> dict:
     agents = sum(n for _, n in team) or int(body.get("agents") or 3)
     if agents > 16:
         return {"error": "Sixteen agents at most on this Mac."}
-    minutes = max(4.0, min(60.0, float(body.get("minutes") or 20)))
+    minutes = max(15.0, min(60.0, float(body.get("minutes") or 20)))
     settled = sp.settle(sp.tidy(plan), body.get("answers") or {})
     with _launch_lock:
         base = sp.slug(settled["product"])

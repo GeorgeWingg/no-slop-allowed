@@ -413,8 +413,8 @@ details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 Men
       <div class="cx-refs" id="cxrefs"></div>
       <div class="cx-row">
         <span class="teamw"><button type="button" id="teambtn" aria-haspopup="true" aria-expanded="false" aria-controls="teampop"></button><div id="teampop" role="dialog" aria-label="Team" hidden></div></span>
-        Minutes <input id="cxmin" type="number" min="4" max="60" step="1" value="20" aria-label="Minutes">
-        <span class="est" id="cxest"></span>
+        Minutes <input id="cxmin" type="number" min="15" max="60" step="1" value="20" aria-label="Minutes">
+        <span class="est" id="cxest" aria-hidden="true"></span>
         <button class="btn quiet" type="button" id="cxreset" hidden>Start over</button>
         <button class="btn" id="cxsend">Plan</button>
       </div>
@@ -555,7 +555,7 @@ const KINDS = [{ id: "claude:sonnet", name: "Sonnet", via: "Claude Code" }, { id
 const cx = { text: "", refs: [], history: [], spec: null, answers: {}, team: { "claude:sonnet": 2, "claude:opus": 1, "antigravity": 1 }, minutes: 20, busy: false };
 const teamSize = () => Object.values(cx.team).reduce((a, b) => a + b, 0);
 const teamWords = () => KINDS.filter((k) => cx.team[k.id]).map((k) => `${cx.team[k.id]} ${k.name}`).join(", ");
-try { const saved = JSON.parse(store.get("lb.newrun.v2") || "{}"); delete saved.agents; Object.assign(cx, saved, { busy: false }); if (!cx.team || typeof cx.team !== "object") cx.team = { "claude:sonnet": 3 };
+try { const saved = JSON.parse(store.get("lb.newrun.v2") || "{}"); delete saved.agents; Object.assign(cx, saved, { busy: false }); cx.minutes = Math.max(15, Math.min(60, Number(cx.minutes) || 20)); if (!cx.team || typeof cx.team !== "object") cx.team = { "claude:sonnet": 3 };
   for (const k of Object.keys(cx.team)) if (!KINDS.some((x) => x.id === k)) delete cx.team[k];  /* drop a kind that is no longer offered */
 } catch (e) {}
 const saveCx = () => store.set("lb.newrun.v2", JSON.stringify({ text: $("cxtext").value, refs: cx.refs.filter((r) => r.path), history: cx.history, spec: cx.spec, answers: cx.answers, team: cx.team, minutes: cx.minutes }));
@@ -622,7 +622,7 @@ function renderCx() {
   if (!$("teampop").hidden) renderTeamPop();
 
   if (document.activeElement !== $("cxmin")) $("cxmin").value = cx.minutes;
-  $("cxest").textContent = estimate();
+  /* no running estimate under the box: minutes below 15 are raised to 15, which leaves the agents room after research and the sound pass */
   $("cxsend").textContent = cx.history.length ? "Reply" : "Send";
   $("cxreset").hidden = !cx.history.length;
   $("cxsend").disabled = !!cx.busy || cx.refs.some((r) => !r.path);
@@ -689,7 +689,7 @@ $("cxreset").addEventListener("click", () => { if (cx.busy) return; freshCx(); r
 $("cxbox").addEventListener("submit", (e) => { e.preventDefault(); sendCx(); });
 $("cxtext").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendCx(); } });
 $("cxtext").addEventListener("input", () => { const t = $("cxtext"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, innerHeight * 0.4) + "px"; if (!cx.history.length) { cx.text = t.value; saveCx(); } });
-$("cxmin").addEventListener("change", () => { cx.minutes = Math.max(4, Math.min(60, Math.round(Number($("cxmin").value) || 20))); renderCx(); saveCx(); });
+$("cxmin").addEventListener("change", () => { cx.minutes = Math.max(15, Math.min(60, Math.round(Number($("cxmin").value) || 20))); renderCx(); saveCx(); });
 $("composer").addEventListener("click", (e) => {
   const a = e.target.closest("[data-tm]"); if (a) { const k = a.dataset.tm; cx.team[k] = Math.max(0, Math.min(12, (cx.team[k] || 0) + Number(a.dataset.d))); if (!cx.team[k]) delete cx.team[k]; renderCx(); saveCx(); return; }
   const u = e.target.closest("[data-unref]"); if (u) { cx.refs.splice(Number(u.dataset.unref), 1); renderCx(); saveCx(); return; }
