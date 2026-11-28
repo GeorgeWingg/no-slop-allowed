@@ -6,6 +6,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")" && pwd)/agentic-scientist"
 [ -x "$root/.headless/dist/cli.js" ] || { echo "run agentic-scientist/scripts/setup_mac.sh first" >&2; exit 1; }
 export HEADLESS_BIN="$root/.headless/dist/cli.js"
+export PATH="$root/bin:/opt/homebrew/bin:$PATH"   # bin/claude keeps personal settings out of workers; bash 5 for the scripts
 tmp="$(cd /tmp && pwd -P)/agsci-$(id -u)"   # must not be under a symlink; /tmp is one on macOS
 mkdir -p "$tmp"
 export AGENTIC_TEMP_ROOT="$tmp"

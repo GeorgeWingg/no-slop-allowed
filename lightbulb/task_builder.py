@@ -20,7 +20,9 @@ TASK_MD = """# Goal
 - Evaluate with `evaluate.py` and maximise `combined_score` in `metrics.json` (0 to 10). `correct.json` must report `correct: true`: 9:16, 8 to 20 seconds, audible audio, a picture that moves.
 - The evaluator renders your program, then a cold viewer who has not seen this brief says what the ad was for, and a strict grader scores it. Read the judge's `biggest_problem` and `reasons` in `metrics.json` after every evaluation and fix exactly that.
 - Make ONE ad that realises ONE idea. Do not make variants, grids or comparisons.
-- Rendering must finish in under 4 minutes. Evaluations take about a minute; set a bash timeout of at least 600000 ms when calling `evaluate.py`.
+- Rendering must finish in under 2 minutes. Evaluations take about a minute; set a bash timeout of at least 600000 ms when calling `evaluate.py`.
+- **You are on a clock: about {attempt_minutes} minutes for this attempt, then you are stopped.** A cut that has not been evaluated when the clock runs out does not exist. Get a first complete cut evaluated within 4 minutes, then improve it. Do not polish before the first evaluation.
+- Stay inside your working directory. The only image and video generator in this task is fal through `toolkit.py`; do not use, install, debug or look for any other generator, tool, skill or service, and do not inspect the machine.
 
 ## The brand (researched before you started; this is the standard you are held to)
 The ad has to look and sound like **this brand made it**. {reference_rule}
@@ -41,7 +43,10 @@ The ad has to look and sound like **this brand made it**. {reference_rule}
 - One idea only. If it needs explaining, it is the wrong idea.
 - Sound carries half of it. Build the sound first and cut the picture to it.
 - Text and the wordmark are drawn in code, exactly, in the brand's type. Never ask an image or video model for text.
-- Use fal (`toolkit.fal_still`, `toolkit.fal_animate`) for pictures of the real world when `toolkit.fal_available()` is true: art-direct one clear still, then animate it with one simple motion. When it is false, draw everything in code and make that a strength.
+- **Motion comes from the real photo, brought to life by fal.** Sliding and zooming stills is not motion, and the judge marks it down every time ("nothing physically happens"). When `tk.fal_available()` is true: compose the exact 9:16 start frame yourself (the real product photo on the brand's ground, framed the way the brand frames it), then `tk.fal_animate(frame, "one simple physical action", 4, out)`. Good actions: a fingertip enters and presses one key; the screen lights up; a cable is pushed in; the product is set down on the surface. One action per clip, locked camera, and the product must not change shape.
+- fal video takes about a minute: ask for your clip first, and build the sound while it runs. At most 2 clips per attempt, 480p, 4 or 5 seconds each. Read two frames of each clip before you use it; if the product's labels have turned to mush or it has grown parts, use less of the clip or drop it and hold on the still.
+- Use the moving clip for the seconds where something happens, and cut it against the real stills. Put the sound of the action on the exact frame it happens.
+- When `tk.fal_available()` is false, there is no moving footage: cut real stills hard on the beat instead of sliding them.
 - These mark an ad as slop and lose points: {cliches}
 
 ## House taste (the judge enforces this)
@@ -126,7 +131,7 @@ def build_task_dir(task: dict, slug: str, workers: int, seed: int, fork_root: Pa
         f"| constraint: {s['constraint']}" for s in seeds)
     (task_dir / "task.md").write_text(TASK_MD.format(
         product=task.get("product", slug), category=task.get("category", ""), audience=task.get("audience", ""),
-        must_see=task.get("must_see", ""), product_rule=REAL_PRODUCT if task.get("assets") else NO_PRODUCT_PHOTOS,
+        must_see=task.get("must_see", ""), attempt_minutes=task.get("attempt_minutes", 8), product_rule=REAL_PRODUCT if task.get("assets") else NO_PRODUCT_PHOTOS,
         brand_md=brand_md.strip() or "No brand pack was built; work from the brief.",
         reference_rule=(f"Before you write a line, Read the reference sheet: `{reference}` (the brand's own page and its own "
                         "product photos). The judge compares every frame of your cut against that sheet, and `brand_fit` is the "

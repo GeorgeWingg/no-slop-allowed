@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Worker agents must not inherit the operator's personal Claude settings (global CLAUDE.md, user skills):
+# a personal rule about image generation once sent a worker off debugging an unrelated tool for 16 minutes.
+# The loop's own project skills (.claude/ in each idea directory) still load.
+self="$(cd "$(dirname "$0")" && pwd)"
+real=""
+IFS=: read -ra dirs <<< "$PATH"
+for d in "${dirs[@]}"; do
+  [ "$d" = "$self" ] && continue
+  if [ -x "$d/claude" ]; then real="$d/claude"; break; fi
+done
+[ -n "$real" ] || { echo "claude not found on PATH" >&2; exit 127; }
+for a in "$@"; do
+  if [ "$a" = "--setting-sources" ]; then exec "$real" "$@"; fi
+done
+exec "$real" --setting-sources project,local "$@"

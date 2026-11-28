@@ -17,8 +17,10 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -64,6 +66,9 @@ def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: 
 
     # 2. Task directory for the Sakana loop
     log.set_stage("task")
+    loop_s = max(120, deadline_s - (time.monotonic() - t0) - 45)      # the last 45 s are for collecting
+    attempt_s = int(min(loop_s, max(240, loop_s / rounds + 30)))      # one agent attempt: idea already written, make and judge the cut
+    task["attempt_minutes"] = round((attempt_s - 30) / 60, 1)
     task_dir, seeds = build_task_dir(task, slug, workers, seed, FORK, REPO)
     log.emit("stage_start", inputs={"task_dir": str(task_dir.relative_to(REPO))})
     log.emit("stage_end", outputs={"seeds": seeds})
@@ -71,24 +76,43 @@ def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: 
     # 3. The loop
     log.set_stage("investigate")
     results = FORK / "results" / f"{slug}-{time.strftime('%H%M%S')}"
-    left = max(120, deadline_s - (time.monotonic() - t0) - 60)  # keep a minute to collect
     cmd = [str(REPO / "agsci"), "investigate", f"agent.name={agent}", f"agent.model={model}",
            f"paths.task_dir={task_dir.relative_to(FORK)}", f"paths.results_dir={results.relative_to(FORK)}",
            f"execution.workers={workers}", f"execution.max_idea_cycles={workers * rounds}",
-           "execution.max_program_evals_per_attempt=2", "execution.idea_timeout_seconds=240",
-           f"execution.run_timeout_seconds={int(left)}", "execution.run_timeout_grace_seconds=10",
+           "execution.max_program_evals_per_attempt=3", "execution.idea_timeout_seconds=180",
+           f"execution.run_timeout_seconds={attempt_s}", "execution.run_timeout_grace_seconds=10",
            "logging.heartbeat_seconds=30"]
-    log.emit("stage_start", budget_s=int(left), inputs={"command": " ".join(cmd), "results_dir": str(results.relative_to(REPO))})
+    log.emit("stage_start", budget_s=int(loop_s), inputs={"command": " ".join(cmd), "results_dir": str(results.relative_to(REPO)),
+                                                          "attempt_s": attempt_s})
     t1 = time.monotonic()
+    run_root = results / agent
+    stop = threading.Event()
+
+    def keep_best():            # the cut we would hand in if the run stopped now is always on disk
+        best = None
+        while not stop.wait(15):
+            top = next(iter(scored_cuts(run_root)), None)
+            if top and top["score"] and (best is None or top["score"] > best) and top["video"] and Path(top["video"]).exists():
+                best = top["score"]
+                shutil.copyfile(top["video"], out_dir / "final.tmp.mp4")
+                os.replace(out_dir / "final.tmp.mp4", out_dir / "final.mp4")
+                log.emit("best_so_far", id=top["idea_id"], worker=top["worker"], score=best)
+                print(f"[{slug}] best so far {best} ({top['idea_id']}) at {time.monotonic() - t0:.0f}s", flush=True)
+
     with (out_dir / "agsci.log").open("w") as logf:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+                                stdin=subprocess.DEVNULL)
+        timer = threading.Timer(loop_s, hard_stop, args=(proc, log))   # the deadline is not a suggestion
+        timer.start()
+        threading.Thread(target=keep_best, daemon=True).start()
         for line in proc.stdout:
             logf.write(line)
             logf.flush()
             if any(k in line for k in ("Idea:", "Score:", "Outcome:", "complete", "FAILED", "ERROR")):
                 print(f"[{slug}] {line.rstrip()}", flush=True)
         proc.wait()
-    run_root = results / agent
+        timer.cancel()
+        stop.set()
     log.emit("stage_end", seconds=round(time.monotonic() - t1, 1), outputs={"exit": proc.returncode})
 
     # 4. Collect the best cut
@@ -102,27 +126,60 @@ def run_brief(brief_path: str, compute: str, minutes: float, agent: str, model: 
     return out_dir
 
 
-def collect(run_root: Path, out_dir: Path, log) -> tuple[Path | None, dict | None]:
-    """Pick the best scored attempt, copy its cut, and record why it won."""
-    attempts = load_jsonl(run_root / "attempts_history.jsonl")
-    scored = []
-    for a in attempts:
-        exp = Path(a.get("experiment_dir", ""))
-        for metrics_path in sorted(exp.glob("program_*/metrics.json")):
+def hard_stop(proc: subprocess.Popen, log) -> None:
+    """The deadline has come: stop the loop and every agent under it. Cuts already judged are kept."""
+    log.emit("note", text="Deadline reached: stopping the loop and collecting the best cut so far.")
+    table = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True).stdout
+    children: dict[int, list[int]] = {}
+    for row in table.splitlines():
+        pid, ppid = (int(x) for x in row.split())
+        children.setdefault(ppid, []).append(pid)
+    family, queue = [], [proc.pid]
+    while queue:
+        pid = queue.pop()
+        family.append(pid)
+        queue += children.get(pid, [])
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        for pid in family:
             try:
-                m = json.loads(metrics_path.read_text())
-            except json.JSONDecodeError:
-                continue
-            video = (m.get("public") or {}).get("video")
-            scored.append({"attempt_id": a.get("attempt_id"), "idea_id": a.get("idea_id"), "worker": worker_of(exp),
-                           "program_dir": str(metrics_path.parent), "score": m.get("combined_score", 0.0),
-                           "video": video, "judge": (m.get("public") or {}).get("judge"),
-                           "gate_failures": (m.get("public") or {}).get("gate_failures")})
+                os.kill(pid, sig)
+            except ProcessLookupError:
+                pass
+        time.sleep(2)
+
+
+def scored_cuts(run_root: Path) -> list[dict]:
+    """Every judged cut on disk, best first. Read from the files, so it works while the run is going or after it was stopped."""
+    ideas = {i.get("idea_id"): i for i in load_jsonl(run_root / "ideas_history.jsonl")}
+    scored = []
+    for metrics_path in sorted(run_root.glob("worker_*/ideas/*/program_*/metrics.json")):
+        try:
+            m = json.loads(metrics_path.read_text())
+        except (json.JSONDecodeError, OSError):
+            continue
+        public = m.get("public") or {}
+        idea_dir = metrics_path.parent.parent
+        try:
+            idea_id = json.loads((idea_dir / "active_idea.json").read_text()).get("idea_id")
+        except (json.JSONDecodeError, OSError):
+            idea_id = idea_dir.name
+        scored.append({"idea_id": idea_id, "idea_dir": idea_dir.name, "title": (ideas.get(idea_id) or {}).get("title"),
+                       "worker": worker_of(metrics_path), "program_dir": str(metrics_path.parent),
+                       "score": m.get("combined_score", 0.0), "video": public.get("video"), "judge": public.get("judge"),
+                       "gate_failures": public.get("gate_failures"), "error": m.get("error")})
     scored.sort(key=lambda s: s["score"] or 0, reverse=True)
+    return scored
+
+
+def collect(run_root: Path, out_dir: Path, log) -> tuple[Path | None, dict | None]:
+    """Pick the best scored cut, copy it, and record why it won."""
+    scored = scored_cuts(run_root)
     for s in scored:
         log.emit("candidate", id=f"{s['idea_id']}:{Path(s['program_dir']).name}", level="cut", worker=s["worker"],
                  score=s["score"], judge=s["judge"], gate_failures=s["gate_failures"], program_dir=s["program_dir"])
     for s in scored:  # best first; fall through if a render has gone missing
+        if not s["score"]:
+            break
         video = s["video"] and Path(s["video"])
         if not (video and video.exists()):
             video = rerender(Path(s["program_dir"]), out_dir / "rerender")
@@ -130,9 +187,10 @@ def collect(run_root: Path, out_dir: Path, log) -> tuple[Path | None, dict | Non
             final = out_dir / "final.mp4"
             shutil.copyfile(video, final)
             shutil.copytree(s["program_dir"], out_dir / "winning_program", dirs_exist_ok=True,
-                            ignore=shutil.ignore_patterns("__pycache__", "*.mp4", "*.wav"))
+                            ignore=shutil.ignore_patterns("__pycache__", "*.mp4", "*.wav", "assets"))
             log.emit("decision", id=s["idea_id"], action="winner", score=s["score"],
-                     reason=(s["judge"] or {}).get("best_thing"), beat=[x["idea_id"] for x in scored if x is not s])
+                     reason=(s["judge"] or {}).get("best_thing"),
+                     beat=[f"{x['idea_id']} ({x['score']})" for x in scored if x is not s])
             return final, s
     log.emit("note", text="no attempt produced a scored cut")
     return None, None
@@ -204,7 +262,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("briefs", nargs="+")
     p.add_argument("--compute", choices=list(COMPUTE), default="medium")
-    p.add_argument("--minutes", type=float, default=15, help="hard deadline per brief")
+    p.add_argument("--minutes", type=float, default=18, help="hard deadline per brief: the loop is stopped and the best cut collected")
     p.add_argument("--agent", default="claude")
     p.add_argument("--model", default=os.environ.get("LIGHTBULB_AGENT_MODEL", "sonnet"))
     p.add_argument("--seed", type=int, default=int(time.time()))

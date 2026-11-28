@@ -248,10 +248,20 @@ def judge(sheet: Path, info: dict, audio: dict) -> dict:
                 f"Must avoid: {json.dumps(TASK.get('avoid', []), ensure_ascii=False)}\n\n{brand}"
                 f"WHAT A COLD VIEWER TOOK AWAY\n{json.dumps(cold, ensure_ascii=False)}\n\nCRITERIA\n{crit}\n\n"
                 'Return JSON: {"scores": {"<criterion>": 0-3, ...}, "reasons": {"<criterion>": "one sentence", ...}, '
-                '"biggest_problem": "...", "best_thing": "..."}', sheet, reference)
+                '"biggest_problem": "...", "best_thing": "...", '
+                '"moments": [{"t": <seconds, from the frame timestamps>, "good": true|false, "note": "what works or fails '
+                'at exactly this moment, concrete enough to fix"}, ...3 to 6 moments, in time order]}', sheet, reference)
     scores = {k: max(0, min(3, int(grade.get("scores", {}).get(k, 0)))) for k in criteria}
     total = sum(scores[k] * WEIGHT.get(k, 1) for k in criteria)
-    return {"cold_viewer": cold, "scores": scores, "reasons": grade.get("reasons", {}),
+    moments = []
+    for m in grade.get("moments") or []:  # feedback pinned to points in the cut, so it can be shown on the video
+        try:
+            t = float(m.get("t"))
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if 0 <= t <= info["duration"] + 0.5 and str(m.get("note", "")).strip():
+            moments.append({"t": round(t, 2), "good": bool(m.get("good")), "note": str(m["note"]).strip()[:400]})
+    return {"cold_viewer": cold, "scores": scores, "reasons": grade.get("reasons", {}), "moments": sorted(moments, key=lambda m: m["t"]),
             "biggest_problem": grade.get("biggest_problem", ""), "best_thing": grade.get("best_thing", ""),
             "reference": str(reference) if reference else None,
             "score": round(total / (3 * sum(WEIGHT.get(k, 1) for k in criteria)) * 10, 2)}

@@ -8,12 +8,14 @@ Generated stills and video come from fal and are used for pictures of the world,
   Frames:   canvas(), text(), fit_font(), ease()
   Audio:    click(), tone(), noise(), place(), save_wav()         (numpy, 44.1 kHz mono)
   Video:    write_video(frames, wav_path, out_path)               (ffmpeg, 1080x1920, 30 fps)
-  fal:      fal_still(prompt, out_png), fal_animate(png, motion, seconds, out_mp4), video_frames(mp4)
+  fal:      fal_animate(frame, motion, seconds, out_mp4)  real frame in, moving clip out; video_frames(mp4) reads it back
+            fal_still(prompt, out_png)                    a new picture, for things that are not the product
 """
 from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import os
 import subprocess
@@ -225,8 +227,24 @@ VIDEO_MODEL = os.environ.get("LIGHTBULB_VIDEO_MODEL", "bytedance/seedance-2.5/fl
 VIDEO_USD_PER_S = {"480p": 0.1345, "720p": 0.3024}
 
 
+FAL_CAP_USD = float(os.environ.get("LIGHTBULB_FAL_CAP_USD", "110"))  # of the team's $150
+
+
 def fal_available() -> bool:
     return bool(os.environ.get("FAL_KEY"))
+
+
+def fal_spent() -> float:
+    """Dollars spent on fal so far, from the ledger."""
+    if not FAL_LEDGER.exists():
+        return 0.0
+    total = 0.0
+    for line in FAL_LEDGER.read_text().splitlines():
+        try:
+            total += float(json.loads(line).get("usd") or 0)
+        except (json.JSONDecodeError, ValueError):
+            pass
+    return total
 
 
 def _fal(endpoint: str, payload: dict, timeout: float = 300) -> dict:
@@ -255,12 +273,14 @@ def _cached(kind: str, key_parts: dict, suffix: str, make) -> Path:
     digest = hashlib.sha256(json.dumps(key_parts, sort_keys=True).encode()).hexdigest()[:20]
     path = FAL_CACHE / f"{kind}-{digest}{suffix}"
     if not path.exists():
+        if fal_spent() >= FAL_CAP_USD:
+            raise RuntimeError(f"fal budget cap of ${FAL_CAP_USD:.0f} reached: use the real photos and stills you already have")
         t0 = time.monotonic()
         url, usd = make()
         urllib.request.urlretrieve(url, path)
         with FAL_LEDGER.open("a") as f:
-            f.write(json.dumps({"ts": time.time(), "kind": kind, "usd": usd, "seconds": round(time.monotonic() - t0, 1),
-                                "file": str(path), **key_parts}) + "\n")
+            f.write(json.dumps({**key_parts, "ts": time.time(), "kind": kind, "usd": usd,
+                                "took_s": round(time.monotonic() - t0, 1), "file": str(path)}) + "\n")
     return path
 
 
@@ -277,17 +297,32 @@ def fal_still(prompt: str, out_png: str | Path) -> str:
     return str(out_png)
 
 
-def fal_animate(png_path: str | Path, motion: str, seconds: int, out_mp4: str | Path, resolution: str = "480p") -> str:
-    """Animate a still with one simple motion. seconds is 4..30. 480p for drafts, 720p for the final."""
-    data = Path(png_path).read_bytes()
+def fal_animate(frame, motion: str, seconds: int, out_mp4: str | Path, resolution: str = "480p") -> str:
+    """Bring a real frame to life: fal video starts on exactly `frame` and performs `motion`.
+
+    frame    a 1080x1920 PIL image you composed (the real product photo on the brand's ground), or a path to one.
+    motion   ONE simple physical action in plain words, e.g. "a fingertip enters from the bottom edge and presses the
+             orange key once; the key goes down and comes back up; nothing else moves; locked camera".
+    seconds  4 or 5. It takes about a minute and costs about $0.14 a second at 480p, so ask for it early.
+    Returns the path of the clip; read it back with video_frames(). Always look at two of its frames before using it:
+    if the product has changed shape or its labels have turned to mush, use less of the clip or drop it.
+    """
+    if isinstance(frame, Image.Image):
+        buf = io.BytesIO()
+        frame.convert("RGB").save(buf, "JPEG", quality=93)
+        data, mime = buf.getvalue(), "image/jpeg"
+    else:
+        data = Path(frame).read_bytes()
+        mime = "image/png" if str(frame).lower().endswith(".png") else "image/jpeg"
+    seconds = max(4, min(8, int(seconds)))
     parts = {"model": VIDEO_MODEL, "image": hashlib.sha256(data).hexdigest(), "motion": motion,
-             "seconds": int(seconds), "resolution": resolution}
+             "seconds": seconds, "resolution": resolution}
 
     def make():
-        uri = "data:image/png;base64," + base64.b64encode(data).decode()
-        res = _fal(VIDEO_MODEL, {"image_url": uri, "prompt": motion, "duration": str(int(seconds)),
-                                 "resolution": resolution, "generate_audio": True}, timeout=420)
-        return res["video"]["url"], round(VIDEO_USD_PER_S[resolution] * int(seconds), 2)
+        uri = f"data:{mime};base64," + base64.b64encode(data).decode()
+        res = _fal(VIDEO_MODEL, {"image_url": uri, "prompt": motion, "duration": str(seconds),
+                                 "resolution": resolution, "generate_audio": False}, timeout=420)
+        return res["video"]["url"], round(VIDEO_USD_PER_S[resolution] * seconds, 2)
 
     src = _cached("video", parts, ".mp4", make)
     Path(out_mp4).write_bytes(src.read_bytes())
